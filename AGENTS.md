@@ -6,7 +6,9 @@ before adding or changing features. Record where the code differs from it in
 
 ## Status
 
-Early design. No code yet; the next step is sketching the core contracts (see `Design.md`).
+Early design. Core contracts are sketched in `src/Novis` (interfaces and records only, no
+implementation); decisions and open questions are in `docs/implementation-notes.md`. Build with
+`dotnet build` from the repo root.
 
 ## Git
 
