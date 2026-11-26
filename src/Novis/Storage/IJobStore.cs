@@ -73,7 +73,8 @@ public interface IJobStore
 
     /// <summary>
     /// Atomically claims up to <see cref="RunClaimRequest.MaxCount"/> pending runs from the requested
-    /// queues whose <see cref="JobRun.DueAt"/> has passed, oldest first. Each claimed run is moved to
+    /// queues whose job is in <see cref="RunClaimRequest.JobNames"/> and whose
+    /// <see cref="JobRun.DueAt"/> has passed, oldest first. Each claimed run is moved to
     /// <see cref="JobRunStatus.Running"/> with a new <see cref="JobRun.LeaseId"/>; no run is ever
     /// returned to two callers. Runs with <see cref="JobRun.CancellationRequested"/> are claimed too,
     /// so the worker records their cancellation.

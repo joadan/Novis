@@ -65,7 +65,8 @@ Models that both the store and the monitor return (`JobDefinition`, `JobState`, 
   unique index. Consequence: a due occurrence while a run is active is *skipped*, not queued
   (`ScheduleAdvanceResult.SkippedOverlap`), and a manual trigger returns `AlreadyActive`.
 - Workers claim with `ClaimAsync(RunClaimRequest)`; each claim issues a new `LeaseId` that acts as a
-  fencing token for `RenewLeaseAsync`, `CompleteAsync` and `RetryAsync`.
+  fencing token for `RenewLeaseAsync`, `CompleteAsync` and `RetryAsync`. A worker claims only runs
+  of jobs it has (`RunClaimRequest.JobNames`), so rolling deployments are safe.
 - Heartbeats return `LeaseStatus`, which doubles as the cancellation channel
   (`CancellationRequested`), so cancelling a run needs no separate command row or polling.
 - Crash recovery: `GetExpiredLeasesAsync` lists runs whose lease lapsed; the recoverer records an
@@ -138,10 +139,10 @@ source in the generator or does a lighter syntax check, with full parsing at sta
 
 ### Open questions
 
-1. **Version skew between workers.** Claiming is by queue, so a worker can claim a run of a job it
-   doesn't have (for example during a rolling deployment). Options: claim only runs whose job is in
-   the worker's `JobServer.JobNames` (pass job names in `RunClaimRequest`), or release such a run
-   back to the queue.
+1. ~~**Version skew between workers.**~~ Decided: workers claim only runs of their own jobs
+   (`RunClaimRequest.JobNames`, the same list as `JobServer.JobNames`). A run of a job no live
+   worker has waits on its queue. An EF adapter filters with `JobName IN (...)`; the list is
+   small (one entry per job class).
 2. **Manual trigger of an orphaned job** is currently allowed and the run waits until some worker
    can run it. Should `TriggerAsync` refuse instead?
 3. **Option names and defaults** (misfire threshold, retention, lease duration, heartbeat interval,

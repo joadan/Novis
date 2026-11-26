@@ -33,12 +33,17 @@ public enum ScheduleAdvanceResult
 /// <summary>A worker's request for runs.</summary>
 /// <param name="WorkerId">Identifies the claiming worker; shown in the dashboard.</param>
 /// <param name="Queues">The queues to claim from.</param>
+/// <param name="JobNames">
+/// The jobs the worker can run; runs of other jobs are never claimed, so during a rolling
+/// deployment a run waits for a worker that has its job. Matches <see cref="JobServer.JobNames"/>.
+/// </param>
 /// <param name="MaxCount">The maximum number of runs to claim.</param>
 /// <param name="Now">The current time; runs due at or before it are eligible.</param>
 /// <param name="LeaseDuration">How long the claim holds without a heartbeat.</param>
 public sealed record RunClaimRequest(
     string WorkerId,
     IReadOnlyList<string> Queues,
+    IReadOnlyCollection<string> JobNames,
     int MaxCount,
     DateTimeOffset Now,
     TimeSpan LeaseDuration);
