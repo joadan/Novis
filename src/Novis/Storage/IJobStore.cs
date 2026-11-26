@@ -24,14 +24,23 @@ public interface IJobStore
     /// <summary>Returns all definitions.</summary>
     Task<IReadOnlyList<JobDefinition>> GetDefinitionsAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Removes a job's definition, state, and pending runs (typically an orphaned job removed from
+    /// code). Running runs are left to finish.
+    /// </summary>
+    /// <returns><see langword="false"/> if no job has that name.</returns>
+    Task<bool> DeleteDefinitionAsync(string jobName, CancellationToken cancellationToken);
+
     // ---- Scheduling state -----------------------------------------------------------------
 
     /// <summary>Returns the state of all jobs.</summary>
     Task<IReadOnlyList<JobState>> GetStatesAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Returns up to <paramref name="maxCount"/> unpaused jobs whose
-    /// <see cref="JobState.NextRunAt"/> is <see langword="null"/> or at or before <paramref name="now"/>.
+    /// Returns up to <paramref name="maxCount"/> unpaused jobs that have a
+    /// <see cref="JobDefinition.Cron"/> and whose <see cref="JobState.NextRunAt"/> is
+    /// <see langword="null"/> or at or before <paramref name="now"/>. Orphaned jobs are included; the
+    /// scheduler filters them using <see cref="GetServersAsync"/>.
     /// </summary>
     Task<IReadOnlyList<JobState>> GetDueAsync(DateTimeOffset now, int maxCount, CancellationToken cancellationToken);
 
@@ -100,4 +109,19 @@ public interface IJobStore
 
     /// <summary>Returns active runs, optionally for one job.</summary>
     Task<IReadOnlyList<JobRun>> GetActiveRunsAsync(string? jobName, CancellationToken cancellationToken);
+
+    // ---- Servers --------------------------------------------------------------------------
+
+    /// <summary>Inserts or replaces a server by <see cref="JobServer.Id"/>; called at startup and on every heartbeat.</summary>
+    Task UpsertServerAsync(JobServer server, CancellationToken cancellationToken);
+
+    /// <summary>Removes a server; called on graceful shutdown.</summary>
+    Task RemoveServerAsync(string serverId, CancellationToken cancellationToken);
+
+    /// <summary>Returns all registered servers. Callers decide liveness from <see cref="JobServer.LastHeartbeatAt"/>.</summary>
+    Task<IReadOnlyList<JobServer>> GetServersAsync(CancellationToken cancellationToken);
+
+    /// <summary>Removes servers whose last heartbeat is before <paramref name="heartbeatBefore"/> (crashed processes).</summary>
+    /// <returns>The number of servers removed.</returns>
+    Task<int> RemoveStaleServersAsync(DateTimeOffset heartbeatBefore, CancellationToken cancellationToken);
 }

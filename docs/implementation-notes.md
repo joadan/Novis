@@ -12,7 +12,7 @@ source generator yet. Everything is in `src/Novis`.
 
 | Namespace | Contents | Audience |
 | --- | --- | --- |
-| `Novis` | `IJob`, `JobContext`, `RecurringJobAttribute`, policies, `JobDefinition`, `JobState`, `JobRun`, `JobRunRecord`, `IJobMonitor`, `IJobManager`, `IJobEventBus`, `NovisDiagnostics` | Job authors, hosts, dashboard |
+| `Novis` | `IJob`, `JobContext`, `JobAttribute`, `RecurringJobAttribute`, policies, `JobDefinition`, `JobState`, `JobRun`, `JobRunRecord`, `JobServer`, `NovisRoles`, `IJobMonitor`, `IJobManager`, `IJobEventBus`, `NovisDiagnostics` | Job authors, hosts, dashboard |
 | `Novis.Storage` | `IJobStore`, `IJobHistoryStore`, and their request/result types | Store implementers (EF Core, in-memory) |
 
 Models that both the store and the monitor return (`JobDefinition`, `JobState`, `JobRun`,
@@ -35,7 +35,7 @@ Models that both the store and the monitor return (`JobDefinition`, `JobState`, 
   `JobContext` has no `IServiceProvider`.
 - `JobContext` is a sealed class (not a record) with `required init` members: room to grow, and
   constructible in unit tests.
-- `[RecurringJob(cron, Name, Queue, TimeZone, Description, Overlap, Misfire, MaxAttempts, TimeoutSeconds)]`.
+- `[Job(Name, Queue, Description, Overlap, MaxAttempts, TimeoutSeconds)]`, and `[RecurringJob(cron, ...)]` which adds `TimeZone` and `Misfire`.
   Timeout is `int` seconds because attribute arguments can't be `TimeSpan`. Retry backoff shape
   (delay, multiplier, cap) is configuration-only; the attribute only sets the attempt count.
 - Cron is six-field with seconds, as in the Design.md example. `Name` defaults to the class name
@@ -103,31 +103,46 @@ source in the generator or does a lighter syntax check, with full parsing at sta
 **Telemetry.** Only the names are fixed so far: `NovisDiagnostics.ActivitySourceName` and
 `MeterName`, both `"Novis"`.
 
+### Decisions on the first round of open questions (owner accepted 2026-11-26)
+
+1. **Cron library:** Cronos (above).
+2. **Jobs without a schedule:** `[Job]` declares a job that only runs when triggered;
+   `RecurringJobAttribute` derives from `JobAttribute` and adds `Cron`, `TimeZone` and `Misfire`.
+   `JobDefinition.Cron` is nullable; such jobs are never returned by `GetDueAsync`. Jobs with
+   arguments (`IJob<TArgs>`) are out of scope for now: they would make Novis a background queue,
+   and argument serialization under AOT is the hard part. They can be added later without breaking
+   changes.
+3. **Queueing behind an active run:** not now. `OverlapPolicy` stays `Skip`/`Allow`.
+4. **Misfire:** only `RunOnce` and `Skip`; no backfill. A scheduler option sets the misfire
+   threshold (proposed default 1 minute): an occurrence the scheduler reaches later than that is
+   handled by the job's `MisfirePolicy`; anything earlier simply runs late.
+5. **Resume:** skips missed occurrences (`NextRunAt` reset), regardless of `MisfirePolicy`.
+6. **Removed jobs:** each process registers a `JobServer` (id, roles, queues, job names, heartbeat)
+   through `IJobStore.UpsertServerAsync`. A stored job that no live server lists is *orphaned*:
+   `GetDueAsync` still returns it, but the scheduler drops it after checking `GetServersAsync`, so
+   its `NextRunAt` stays put and its `MisfirePolicy` applies if a worker comes back.
+   `JobSummary.IsOrphaned` shows it, and `IJobManager.RemoveJobAsync` (`IJobStore.DeleteDefinitionAsync`)
+   removes it; history is kept. Stale servers are removed by `RemoveStaleServersAsync`. The server id
+   doubles as the claim's worker id. `NovisRoles` (`[Flags]`) is now a public enum.
+7. **Configuration overrides:** section `Novis:Jobs:<name>` with the same keys as the attributes.
+   `JobDefinition` does not record where values came from.
+8. **History purging:** the Scheduler role purges on a timer; default retention 30 days. Duplicate
+   purges from several schedulers are harmless.
+9. **Per-run progress/log output:** out of scope for now; logging goes through `ILogger` with a
+   run scope, plus OpenTelemetry.
+10. **Store granularity:** one `IJobStore` (now 19 methods with the server registry), because
+    advancing the schedule must update state and insert a run atomically. If it grows further,
+    split off the read-only methods the dashboard uses.
+11. **Task vs ValueTask:** `Task` for stores and APIs; `ValueTask` only for `IJobEventBus.PublishAsync`.
+12. **Name:** still a working name; owner's call, nothing depends on it until packages ship.
+
 ### Open questions
 
-1. ~~**Cron library.**~~ Decided: Cronos (see below).
-2. **Manual-only jobs.** `RecurringJobAttribute` requires a cron. Do we want jobs that only run when
-   triggered (a `[Job]` attribute, or a nullable `Cron`)? And jobs with arguments (`IJob<TArgs>`),
-   or is Novis deliberately recurring-only?
-3. **Overlap = queue.** Should there be a third `OverlapPolicy` that queues the occurrence until the
-   active run finishes? It moves the overlap check from enqueue into `ClaimAsync`.
-4. **Misfire.** Only `RunOnce` and `Skip`. Is a backfill (`RunAll`) mode wanted? What is the misfire
-   threshold (how late is "missed" vs. merely late)? Probably a scheduler option.
-5. **Paused jobs on resume** skip missed occurrences (`NextRunAt` reset). Should resume honour the
-   job's `MisfirePolicy` instead?
-6. **Definition lifecycle.** Upsert never deletes. How does a job removed from code disappear: an
-   explicit "retire" command, or workers publish a full set per deployment and the store marks
-   unlisted jobs as orphaned? Related: should the store track live servers (worker id, queues,
-   last heartbeat) for the dashboard?
-7. **Configuration overrides.** Shape of the configuration section (for example
-   `Novis:Jobs:<name>:Cron`) and whether `JobDefinition` should record which values came from
-   configuration.
-8. **Run retention in history.** `PurgeAsync` exists; who calls it and with what default retention?
-9. **Progress/log output from jobs.** `JobContext` has no progress or logging channel; is per-run
-   log capture in scope for the dashboard?
-10. **Store granularity.** `IJobStore` has 14 methods across definitions, state, and runs. Splitting
-    into `IJobDefinitionStore`/`IJobRunStore` would be narrower, but `TryAdvanceAsync` must update
-    state and insert a run atomically, so the split would need a shared transaction.
-11. **Task vs ValueTask.** Store and API methods return `Task` (EF Core returns `Task`; an in-memory
-    store pays an allocation). Only `IJobEventBus.PublishAsync` returns `ValueTask`.
-12. **Name.** "Novis" is a working name; the namespace and package ids follow it.
+1. **Version skew between workers.** Claiming is by queue, so a worker can claim a run of a job it
+   doesn't have (for example during a rolling deployment). Options: claim only runs whose job is in
+   the worker's `JobServer.JobNames` (pass job names in `RunClaimRequest`), or release such a run
+   back to the queue.
+2. **Manual trigger of an orphaned job** is currently allowed and the run waits until some worker
+   can run it. Should `TriggerAsync` refuse instead?
+3. **Option names and defaults** (misfire threshold, retention, lease duration, heartbeat interval,
+   server staleness) are decided when the options classes are written with the scheduler.

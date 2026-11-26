@@ -17,7 +17,7 @@ public interface IJobEventBus
 
 /// <summary>A notification about a job or run.</summary>
 /// <param name="Kind">What happened.</param>
-/// <param name="JobName">The job concerned; <see langword="null"/> for <see cref="JobEventKind.DefinitionsChanged"/>.</param>
+/// <param name="JobName">The job concerned; <see langword="null"/> for <see cref="JobEventKind.DefinitionsChanged"/> and <see cref="JobEventKind.ServersChanged"/>.</param>
 /// <param name="RunId">The run concerned, for run events.</param>
 /// <param name="Outcome">The attempt's outcome, for <see cref="JobEventKind.RunCompleted"/>.</param>
 /// <param name="Timestamp">When it happened.</param>
@@ -51,4 +51,10 @@ public enum JobEventKind
 
     /// <summary>Cancellation of a run was requested.</summary>
     RunCancellationRequested = 6,
+
+    /// <summary>A job was removed through <see cref="IJobManager.RemoveJobAsync"/>.</summary>
+    JobRemoved = 7,
+
+    /// <summary>A server registered, shut down, or was removed as stale.</summary>
+    ServersChanged = 8,
 }

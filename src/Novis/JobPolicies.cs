@@ -10,7 +10,10 @@ public enum OverlapPolicy
     Allow = 1,
 }
 
-/// <summary>What to do with occurrences that came due while no scheduler was running.</summary>
+/// <summary>
+/// What to do with occurrences the scheduler reaches later than its misfire threshold (a scheduler
+/// option), for example because no scheduler was running.
+/// </summary>
 public enum MisfirePolicy
 {
     /// <summary>Run once to catch up, then continue with the next future occurrence. The default.</summary>

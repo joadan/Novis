@@ -23,6 +23,13 @@ public interface IJobManager
     /// </summary>
     /// <returns><see langword="false"/> if no active run has that id.</returns>
     Task<bool> CancelRunAsync(Guid runId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Removes a job's definition, state, and pending runs; running runs finish. Meant for orphaned
+    /// jobs: a job still in code reappears when a worker next publishes its definitions. History is kept.
+    /// </summary>
+    /// <returns><see langword="false"/> if no job has that name.</returns>
+    Task<bool> RemoveJobAsync(string jobName, CancellationToken cancellationToken);
 }
 
 /// <summary>The result of <see cref="IJobManager.TriggerAsync"/>.</summary>

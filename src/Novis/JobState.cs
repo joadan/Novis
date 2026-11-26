@@ -11,7 +11,8 @@ public sealed record JobState
 
     /// <summary>
     /// The next occurrence the scheduler will create a run for; <see langword="null"/> until a
-    /// scheduler has computed it (new job, changed schedule, or resumed job).
+    /// scheduler has computed it (new job, changed schedule, or resumed job), and always
+    /// <see langword="null"/> for jobs without a <see cref="JobDefinition.Cron"/>.
     /// </summary>
     public DateTimeOffset? NextRunAt { get; init; }
 
