@@ -93,14 +93,19 @@ is the HTTP/dashboard layer's choice (Design.md: configurable error-detail expos
 flat record with a `Kind` enum rather than a type hierarchy, so it serializes cross-process and with
 source-generated JSON without polymorphism configuration.
 
+**Cron.** Cron expressions are parsed with [Cronos](https://github.com/HangfireIO/Cronos)
+(`CronFormat.IncludeSeconds`, evaluated in the job's `TimeZoneInfo`), decided by the owner. The
+package reference is added with the scheduler, since the contracts only carry the expression as a
+string. Cronos becomes a dependency of the `Novis` package. The source generator can't easily
+load a NuGet package at compile time, so compile-time cron validation either embeds Cronos's
+source in the generator or does a lighter syntax check, with full parsing at startup.
+
 **Telemetry.** Only the names are fixed so far: `NovisDiagnostics.ActivitySourceName` and
 `MeterName`, both `"Novis"`.
 
 ### Open questions
 
-1. **Cron library.** Six-field cron with seconds and IANA time zones; Cronos fits (small, AOT-safe)
-   but is a dependency of the core package. Or write a parser. Affects whether the generator can
-   validate expressions at compile time without referencing the runtime library.
+1. ~~**Cron library.**~~ Decided: Cronos (see below).
 2. **Manual-only jobs.** `RecurringJobAttribute` requires a cron. Do we want jobs that only run when
    triggered (a `[Job]` attribute, or a nullable `Cron`)? And jobs with arguments (`IJob<TArgs>`),
    or is Novis deliberately recurring-only?
