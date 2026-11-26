@@ -6,9 +6,10 @@ before adding or changing features. Record where the code differs from it in
 
 ## Status
 
-Early design. Core contracts are sketched in `src/Novis` (interfaces and records only, no
-implementation); decisions and open questions are in `docs/implementation-notes.md`. Build with
-`dotnet build` from the repo root.
+Early design. Core contracts are in `src/Novis`, with an in-memory store
+(`Novis.Storage.InMemory`) as the first implementation; decisions and open questions are in
+`docs/implementation-notes.md`. Build with `dotnet build` and test with `dotnet test` from the repo
+root (xUnit v3 on Microsoft.Testing.Platform, opted into through `global.json`).
 
 ## Git
 

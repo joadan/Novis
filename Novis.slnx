@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Novis/Novis.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Novis.Tests/Novis.Tests.csproj" />
+  </Folder>
 </Solution>

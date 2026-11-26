@@ -25,7 +25,8 @@ Models that both the store and the monitor return (`JobDefinition`, `JobState`, 
 - Projects under `src/` also get `IsAotCompatible` and `GenerateDocumentationFile` (so every public
   member must be documented).
 - `Novis` targets `net10.0;net11.0`, matching RioCharts. No package dependencies.
-- No `global.json`; the build uses the newest installed SDK (11.0.100 here).
+- `global.json` only opts `dotnet test` into Microsoft.Testing.Platform (required by xUnit v3 on the
+  .NET 10+ SDK); it does not pin an SDK, so the newest installed one is used (11.0.100 here).
 
 ### Decisions
 
@@ -149,3 +150,35 @@ source in the generator or does a lighter syntax check, with full parsing at sta
    waits on its queue, as any run of an orphaned job would.
 3. **Option names and defaults** (misfire threshold, retention, lease duration, heartbeat interval,
    server staleness) are decided when the options classes are written with the scheduler.
+
+## In-memory store (branch `in-memory-store`)
+
+`InMemoryJobStore` and `InMemoryJobHistoryStore` in `Novis.Storage.InMemory`, inside the `Novis`
+package (Design.md lists no separate package for it). Both are public so tests and single-process
+hosts can use them directly; DI registration comes with the hosting code.
+
+- **One lock per store** (`System.Threading.Lock`) around every operation. That makes each method
+  trivially atomic, which is the point of the reference implementation; throughput is not a goal.
+- **Stored values are immutable records**, so returning them from under the lock is safe. Server
+  `Queues`/`JobNames` are copied on upsert, because callers pass their own lists.
+- **Runs are normalized to pending** on enqueue (status, worker, lease and start time cleared), so
+  a caller can't insert a run that looks claimed.
+- **`TryAdvanceAsync`** returns `Conflict` for a missing or paused job as well as for a changed
+  `NextRunAt`, and throws if the run belongs to another job. `LastScheduledAt` moves even when the
+  run is skipped for overlap: the occurrence was handled.
+- **Resuming** resets `NextRunAt` only when the job was actually paused, so a stray "resume" on a
+  running job doesn't push its schedule.
+- **An expired lease can still be renewed** until someone recovers the run (`RetryAsync` or
+  `CompleteAsync` with the stale lease id); no one else holds it, and refusing would only make a
+  slow worker abandon work it could finish. EF adapters should do the same.
+- **`DeleteDefinitionAsync`** removes pending runs but leaves running ones; their worker finishes
+  and calls `CompleteAsync` as usual.
+- **History paging** orders by `CompletedAt`, then `RunId`, then `Attempt`, all descending. The
+  continuation token is the last record's sort key (`ticks.runId.attempt`), so pages stay stable
+  while new records arrive. A malformed token throws `ArgumentException`.
+- **Ordering of list results** (definitions, states, servers by name; active runs by enqueue time)
+  is deterministic, which tests and the dashboard both rely on.
+
+Tests: `tests/Novis.Tests` (xUnit v3), 28 tests for both stores on net10.0 and net11.0, including
+concurrent schedulers racing for one occurrence and 20 workers claiming 200 runs with no duplicates.
+CI runs `dotnet test` after the build.
