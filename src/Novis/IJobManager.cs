@@ -6,7 +6,10 @@ namespace Novis;
 /// </summary>
 public interface IJobManager
 {
-    /// <summary>Enqueues a run of the job now, outside its schedule.</summary>
+    /// <summary>
+    /// Enqueues a run of the job now, outside its schedule. Refused with
+    /// <see cref="EnqueueResult.NoWorker"/> when the job is orphaned (no live server can run it).
+    /// </summary>
     Task<TriggerResult> TriggerAsync(string jobName, CancellationToken cancellationToken);
 
     /// <summary>Stops the scheduler from creating runs for the job. Active runs continue.</summary>

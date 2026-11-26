@@ -83,4 +83,11 @@ public enum EnqueueResult
 
     /// <summary>The job uses <see cref="OverlapPolicy.Skip"/> and already has an active run.</summary>
     AlreadyActive = 2,
+
+    /// <summary>
+    /// The job is orphaned: no live server can run it. Returned by
+    /// <see cref="IJobManager.TriggerAsync"/>, which checks the live servers before enqueuing;
+    /// stores never return it.
+    /// </summary>
+    NoWorker = 3,
 }

@@ -143,7 +143,9 @@ source in the generator or does a lighter syntax check, with full parsing at sta
    (`RunClaimRequest.JobNames`, the same list as `JobServer.JobNames`). A run of a job no live
    worker has waits on its queue. An EF adapter filters with `JobName IN (...)`; the list is
    small (one entry per job class).
-2. **Manual trigger of an orphaned job** is currently allowed and the run waits until some worker
-   can run it. Should `TriggerAsync` refuse instead?
+2. ~~**Manual trigger of an orphaned job.**~~ Decided: refused. `IJobManager.TriggerAsync` checks the
+   live servers first and returns `EnqueueResult.NoWorker`, so the dashboard can say why nothing
+   ran. The check is not atomic with the enqueue; a server leaving in between only means the run
+   waits on its queue, as any run of an orphaned job would.
 3. **Option names and defaults** (misfire threshold, retention, lease duration, heartbeat interval,
    server staleness) are decided when the options classes are written with the scheduler.
