@@ -37,12 +37,22 @@ public interface IJobStore
     Task<IReadOnlyList<JobState>> GetStatesAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Returns up to <paramref name="maxCount"/> unpaused jobs that have a
-    /// <see cref="JobDefinition.Cron"/> and whose <see cref="JobState.NextRunAt"/> is
-    /// <see langword="null"/> or at or before <paramref name="now"/>. Orphaned jobs are included; the
-    /// scheduler filters them using <see cref="GetServersAsync"/>.
+    /// Returns up to <paramref name="maxCount"/> unpaused jobs from <paramref name="jobNames"/> that
+    /// have a <see cref="JobDefinition.Cron"/> and whose <see cref="JobState.NextRunAt"/> is
+    /// <see langword="null"/> or at or before <paramref name="now"/>, earliest first.
     /// </summary>
-    Task<IReadOnlyList<JobState>> GetDueAsync(DateTimeOffset now, int maxCount, CancellationToken cancellationToken);
+    /// <param name="now">The current time.</param>
+    /// <param name="jobNames">
+    /// The jobs the scheduler can schedule: those some live worker can run and whose schedule is valid.
+    /// Filtering here keeps orphaned or broken jobs, which stay due indefinitely, from filling every batch.
+    /// </param>
+    /// <param name="maxCount">The maximum number of jobs to return.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    Task<IReadOnlyList<JobState>> GetDueAsync(
+        DateTimeOffset now,
+        IReadOnlyCollection<string> jobNames,
+        int maxCount,
+        CancellationToken cancellationToken);
 
     /// <summary>
     /// Atomically advances a job's <see cref="JobState.NextRunAt"/> and optionally enqueues a run.

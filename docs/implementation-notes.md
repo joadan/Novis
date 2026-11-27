@@ -25,7 +25,8 @@ Models that both the store and the monitor return (`JobDefinition`, `JobState`, 
 - Projects under `src/` also get `IsAotCompatible` and `GenerateDocumentationFile` (so every public
   member must be documented).
 - `Novis` targets `net10.0;net11.0`, matching RioCharts. No package dependencies.
-- No `global.json`; the build uses the newest installed SDK (11.0.100 here).
+- `global.json` only opts `dotnet test` into Microsoft.Testing.Platform (required by xUnit v3 on the
+  .NET 10+ SDK); it does not pin an SDK, so the newest installed one is used (11.0.100 here).
 
 ### Decisions
 
@@ -120,8 +121,8 @@ source in the generator or does a lighter syntax check, with full parsing at sta
 5. **Resume:** skips missed occurrences (`NextRunAt` reset), regardless of `MisfirePolicy`.
 6. **Removed jobs:** each process registers a `JobServer` (id, roles, queues, job names, heartbeat)
    through `IJobStore.UpsertServerAsync`. A stored job that no live server lists is *orphaned*:
-   `GetDueAsync` still returns it, but the scheduler drops it after checking `GetServersAsync`, so
-   its `NextRunAt` stays put and its `MisfirePolicy` applies if a worker comes back.
+   the scheduler leaves it out of `GetDueAsync` (see the scheduler section), so its `NextRunAt`
+   stays put and its `MisfirePolicy` applies if a worker comes back.
    `JobSummary.IsOrphaned` shows it, and `IJobManager.RemoveJobAsync` (`IJobStore.DeleteDefinitionAsync`)
    removes it; history is kept. Stale servers are removed by `RemoveStaleServersAsync`. The server id
    doubles as the claim's worker id. `NovisRoles` (`[Flags]`) is now a public enum.
@@ -149,3 +150,101 @@ source in the generator or does a lighter syntax check, with full parsing at sta
    waits on its queue, as any run of an orphaned job would.
 3. **Option names and defaults** (misfire threshold, retention, lease duration, heartbeat interval,
    server staleness) are decided when the options classes are written with the scheduler.
+
+## In-memory store (branch `in-memory-store`)
+
+`InMemoryJobStore` and `InMemoryJobHistoryStore` in `Novis.Storage.InMemory`, inside the `Novis`
+package (Design.md lists no separate package for it). Both are public so tests and single-process
+hosts can use them directly; DI registration comes with the hosting code.
+
+- **One lock per store** (`System.Threading.Lock`) around every operation. That makes each method
+  trivially atomic, which is the point of the reference implementation; throughput is not a goal.
+- **Stored values are immutable records**, so returning them from under the lock is safe. Server
+  `Queues`/`JobNames` are copied on upsert, because callers pass their own lists.
+- **Runs are normalized to pending** on enqueue (status, worker, lease and start time cleared), so
+  a caller can't insert a run that looks claimed.
+- **`TryAdvanceAsync`** returns `Conflict` for a missing or paused job as well as for a changed
+  `NextRunAt`, and throws if the run belongs to another job. `LastScheduledAt` moves even when the
+  run is skipped for overlap: the occurrence was handled.
+- **Resuming** resets `NextRunAt` only when the job was actually paused, so a stray "resume" on a
+  running job doesn't push its schedule.
+- **An expired lease can still be renewed** until someone recovers the run (`RetryAsync` or
+  `CompleteAsync` with the stale lease id); no one else holds it, and refusing would only make a
+  slow worker abandon work it could finish. EF adapters should do the same.
+- **`DeleteDefinitionAsync`** removes pending runs but leaves running ones; their worker finishes
+  and calls `CompleteAsync` as usual.
+- **History paging** orders by `CompletedAt`, then `RunId`, then `Attempt`, all descending. The
+  continuation token is the last record's sort key (`ticks.runId.attempt`), so pages stay stable
+  while new records arrive. A malformed token throws `ArgumentException`.
+- **Ordering of list results** (definitions, states, servers by name; active runs by enqueue time)
+  is deterministic, which tests and the dashboard both rely on.
+
+Tests: `tests/Novis.Tests` (xUnit v3), 28 tests for both stores on net10.0 and net11.0, including
+concurrent schedulers racing for one occurrence and 20 workers claiming 200 runs with no duplicates.
+CI runs `dotnet test` after the build.
+
+## Scheduler (branch `scheduler`)
+
+The Scheduler role: `JobScheduler` (one poll, deterministic under a `TimeProvider`) and
+`JobSchedulerService` (a `BackgroundService` that polls it), both internal. The only new public type
+is `NovisSchedulerOptions`. DI registration (`AddNovis`) comes with the worker and hosting code, so
+the scheduler can't be wired up from outside yet.
+
+**Dependencies.** `Novis` now references Cronos 0.13.0, `Microsoft.Extensions.Hosting.Abstractions`
+and `Microsoft.Extensions.Options` (10.0.x for both target frameworks). Tests use
+`Microsoft.Extensions.TimeProvider.Testing`.
+
+**Each poll:**
+1. **Due occurrences.** Reads definitions and live servers, keeps jobs that have a cron, a live
+   worker (`Worker` role, heartbeat within `ServerTimeout`) and a valid schedule, and asks
+   `GetDueAsync` for those only. For each due job it computes the next occurrence after *now* and
+   calls `TryAdvanceAsync` with a run for the due occurrence:
+   - `NextRunAt` null (new, changed, resumed): only the next occurrence is stored, no run.
+   - Late by at most `MisfireThreshold`: one run for the stored occurrence. Occurrences between it
+     and now are coalesced, so a job gets at most one run per poll.
+   - Later than that: `RunOnce` creates one run for the stored (first missed) occurrence; `Skip`
+     creates none. Either way the schedule continues after now.
+   - Run ids are `Guid.CreateVersion7(now)`; `DueAt = ScheduledFor = occurrence`.
+2. **Expired leases.** Each run whose lease expired is recorded as an `Abandoned` attempt (error type
+   `Novis.LeaseExpired`), then retried with the job's backoff if attempts remain, or completed if
+   not, or if cancellation was requested, or if the job was deleted.
+3. **Housekeeping**, every `HousekeepingInterval` (first poll included): removes servers silent for
+   `ServerTimeout` and purges history older than `HistoryRetention`.
+
+The poll returns `true` when a batch was full, and the service then polls again without waiting.
+A failed poll is logged and retried after `PollInterval`.
+
+**Defaults** (open question 3 from the contracts round, for the scheduler's part): poll 1 s, batch
+100, misfire threshold 1 min, server timeout 1 min, history retention 30 days, housekeeping 5 min.
+Options are validated when the scheduler is created (`OptionsValidationException`).
+
+**Contract change: `GetDueAsync` takes the job names to consider.** Orphaned jobs and jobs with
+an invalid schedule stay due indefinitely. Returned by the store, they could fill every batch and
+starve every other job, and make the loop spin. The scheduler now passes the jobs it can actually
+schedule, the same way workers pass theirs to `ClaimAsync`.
+
+**Retry backoff** (`RetryBackoff`, shared with the worker later): attempt *n* waits
+`InitialDelay × BackoffMultiplier^(n−1)`, capped at `MaxDelay` (no cap when `MaxDelay` is zero),
+without overflowing.
+
+**Telemetry.** Counters on the `Novis` meter: `novis.scheduler.runs.enqueued`,
+`novis.scheduler.occurrences.skipped` (tag `novis.reason`: `overlap` or `misfire`),
+`novis.scheduler.leases.recovered` (tag `novis.retried`), all tagged with `novis.job.name`. The
+meter is static rather than from `IMeterFactory`; revisit with DI registration. No activities yet:
+a span per poll is noise, and the interesting spans (job runs) belong to the worker.
+
+**Logging** uses source-generated `[LoggerMessage]` methods (AOT-friendly), event ids 1000–1021.
+An invalid or occurrence-less schedule is logged once per job and schedule, not every poll.
+
+**Not yet:**
+- The scheduler doesn't publish `IJobEventBus` events. There's no in-memory bus yet, and the
+  dashboard is the only consumer.
+- Definitions and servers are read on every poll (two extra store reads per second per
+  scheduler). Fine in memory; the EF adapter may want a short cache.
+- A failing store is retried every `PollInterval` with an error log each time; no backoff.
+
+Tests: `tests/Novis.Tests/Scheduling`, 25 tests covering first computation, due runs, coalescing,
+both misfire policies, overlap, orphaned and stale or non-worker servers, manual-only jobs, time
+zones across daylight saving (Europe/Stockholm), invalid cron and time zone, two schedulers racing,
+full batches, lease recovery with backoff, last attempt, cancellation and deleted jobs,
+housekeeping intervals, option validation, and the backoff formula.

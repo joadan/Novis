@@ -36,7 +36,10 @@ public sealed record JobRunRecord
     /// <summary>The worker that ran the attempt.</summary>
     public string? WorkerId { get; init; }
 
-    /// <summary>The error, for <see cref="JobRunOutcome.Failed"/> and <see cref="JobRunOutcome.TimedOut"/>.</summary>
+    /// <summary>
+    /// The error, for <see cref="JobRunOutcome.Failed"/> and <see cref="JobRunOutcome.TimedOut"/>; for
+    /// <see cref="JobRunOutcome.Abandoned"/>, a description of the expired lease.
+    /// </summary>
     public JobError? Error { get; init; }
 }
 
