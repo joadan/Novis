@@ -14,9 +14,11 @@ public sealed class JobSchedulerTests
     private static readonly DateTimeOffset Start = new(2026, 11, 27, 10, 1, 30, TimeSpan.Zero);
 
     private readonly FakeTimeProvider _time = new(Start);
-    private readonly InMemoryJobStore _store = new();
+    private readonly InMemoryJobStore _store;
     private readonly InMemoryJobHistoryStore _history = new();
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public JobSchedulerTests() => _store = new InMemoryJobStore(_time);
 
     // ---- Scheduling -----------------------------------------------------------------------
 
@@ -266,6 +268,25 @@ public sealed class JobSchedulerTests
     }
 
     [Fact]
+    public async Task Housekeeping_purges_events_and_output_past_their_retention()
+    {
+        await AddJobsAsync(Job("a"));                         // events at Start
+        Guid run = Guid.NewGuid();
+        await _store.Events.AppendOutputAsync(run, [Output(run, Start)], Ct);
+        _time.Advance(TimeSpan.FromHours(2));
+        await _store.Events.AppendOutputAsync(run, [Output(run, _time.GetUtcNow())], Ct);
+        await _store.UpsertDefinitionsAsync([Job("b")], Ct);   // an event at Start + 2 h
+
+        await CreateScheduler(o => o.OutputRetention = TimeSpan.FromHours(1)).TickAsync(Ct);
+
+        Assert.All(await _store.Events.ReadAfterAsync(0, 100, Ct), e => Assert.True(e.Timestamp > Start));
+        Assert.Single(await _store.Events.GetOutputAsync(run, 0, 100, Ct));
+    }
+
+    private static JobRunOutput Output(Guid runId, DateTimeOffset at) =>
+        new() { RunId = runId, Attempt = 1, Timestamp = at, Kind = JobRunOutputKind.Log, Message = "line" };
+
+    [Fact]
     public void Invalid_options_are_rejected()
     {
         Assert.Throws<OptionsValidationException>(() => CreateScheduler(o => o.PollInterval = TimeSpan.Zero));
@@ -280,7 +301,7 @@ public sealed class JobSchedulerTests
     {
         NovisSchedulerOptions options = new();
         configure?.Invoke(options);
-        return new JobScheduler(_store, _history, Options.Create(options), _time, NullLogger<JobScheduler>.Instance);
+        return new JobScheduler(_store, _history, _store.Events, Options.Create(options), _time, NullLogger<JobScheduler>.Instance);
     }
 
     private static DateTimeOffset At(int hour, int minute, int second = 0) => new(2026, 11, 27, hour, minute, second, TimeSpan.Zero);

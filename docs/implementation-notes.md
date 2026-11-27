@@ -319,7 +319,7 @@ tagged with job name and outcome. Log event ids 2001–2201.
 **Not yet:**
 - `IJobMonitor`/`IJobManager` implementations; manual triggers go through `IJobStore.TryEnqueueAsync`.
 - Configuration overrides of job definitions.
-- Event bus publishing.
+- ~~Event bus publishing.~~ Done on branch `event-store`, below.
 - A clear startup error when no store is configured (today it's a DI resolution error).
 - Worker options are validated when the worker is constructed, even if the Worker role is off.
 
@@ -328,3 +328,89 @@ disposal, failure and retry, last attempt, cancelled before start, lease renewal
 via heartbeat, timeout, lost lease, shutdown requeue, unregistered job), and real-time host tests
 (3: a recurring job scheduled, executed and recorded end to end; shutdown waiting for a running
 attempt; a process without the Worker role running nothing).
+
+## Event store (branch `event-store`)
+
+Implements [docs/design/dashboard-communication.md](design/dashboard-communication.md), option C1:
+an event log in the store, written in the same transaction (lock) as every state change, read by
+one poller per process.
+
+**What was built:**
+- **State events.** `InMemoryJobStore` appends a `JobEvent` under its own lock for every state
+  change; `IJobStore`'s docs list which method writes which kind. No event is written for lease
+  renewals, heartbeats, schedule advances without a run, skipped overlaps, or no-op calls
+  (unchanged definitions, pausing a paused job, a repeated cancel request).
+- **`IJobEventStore`** (read side plus output): `ReadAfterAsync`, `GetLastPositionAsync`,
+  `AppendOutputAsync`, `GetOutputAsync`, `PurgeAsync`. The in-memory implementation is
+  `InMemoryJobStore.Events`, so the two always share one log.
+- **Poller and bus.** `JobEventBus` is a hosted `IJobEventBus` that reads the log every
+  `NovisOptions.EventPollInterval` (0.5 s) in processes with the Worker or Dashboard role, and fans
+  out to subscribers.
+- **Cancel via events.** The worker follows the bus for `RunCancellationRequested` and cancels
+  matching runs at once (`RunExecutor.TryCancel`), including during the shutdown grace period.
+  Lease renewal still delivers the request if the event is missed.
+- **Live output:** log capture and `JobContext.ReportProgress`, with limits (below).
+- **Retention:** `NovisSchedulerOptions.EventRetention` (1 h) and `OutputRetention` (24 h), purged
+  by the scheduler's housekeeping.
+
+**Deviations from the note and new decisions:**
+1. **Output is its own record, not `JobEvent` kinds.** `JobRunOutput` (sequence, run, attempt,
+   time, kind `Log`/`Progress`, level, category, message, percent) lives in its own collection with
+   its own sequence. The bus streams state events only. A run page polls
+   `GetOutputAsync(runId, afterSequence)`; merging that into SSE is the dashboard's job. This keeps
+   the global log small, which is what the note's split was for.
+2. **`IJobEventBus` is subscribe-only:** `SubscribeAsync(long? afterPosition)`. `PublishAsync` is
+   gone, because every event is written by the store with its state change. There's no separate
+   in-memory bus either: the in-memory store has its own log, so the same poller serves
+   single-process hosts.
+3. **`IJobEventStore.GetLastPositionAsync`** was added so a poller and "from now" subscribers know
+   where to start.
+4. **Store contract changes:** `CompleteAsync` and `RetryAsync` take the attempt's `JobRunOutcome`,
+   so the store can write `RunCompleted` or the new `RunRetrying` event in the same lock.
+   `JobEvent` is now an init-property record with `Position`, `Attempt` and `WorkerId`.
+5. **Event timestamps come from the store.** `InMemoryJobStore(TimeProvider)` timestamps events;
+   decisions still use caller-supplied times. Purging compares these timestamps.
+6. **Gaps** (the note's main risk). `EventLogReader` follows the log in position order. When the
+   next position is missing, it holds back for 2 s (`JobEventBus.GapTimeout`), then treats the
+   position as rolled back or purged and moves on. Catch-up reads for a subscriber stop at the
+   poller's position, where gaps are already resolved. Tests use a fake log that commits positions
+   out of order (`EventLogReaderTests`). Each future adapter needs its own test that concurrent
+   writers never make a reader skip a committed event; the in-memory store can't produce gaps.
+7. **Slow subscribers** are never waited on: each has a 10,000-event buffer, and on overflow its
+   stream ends with `InvalidOperationException`, so it subscribes again from its last position. The
+   worker's cancel watcher does that automatically.
+8. **How log capture works.** `RunOutputLoggerProvider` (alias `NovisRunOutput`) is added by
+   `AddNovis`. The run's collector flows with the job's async execution (`AsyncLocal`), so entries
+   from any logger used while the job runs are captured, including libraries and the job's
+   constructor, and still reach the host's other providers. The host's logging filters apply: with
+   a global minimum of `Warning`, only warnings and above are captured. Novis's own log entries are
+   written outside that flow, so they're never run output.
+9. **Limits**, all in `NovisWorkerOptions`:
+   - `OutputMinimumLevel`, default `Information`.
+   - `MaxOutputLinesPerFlush` (100 per `OutputFlushInterval` of 1 s). This is the note's "per
+     batch" cap: excess lines are dropped and one marker line per flush counts them.
+   - `MaxOutputLinesPerRun` (1,000 per attempt). Excess lines are dropped and counted in one marker
+     at the end of the attempt.
+   - Progress is coalesced to one entry per flush, and the latest wins.
+   - Output writes are best effort: a failed write is logged and lost, and never affects the run.
+   - `CaptureOutput = false` turns capture off; `ReportProgress` is then a no-op.
+10. **`ReportProgress(percent, message)`** validates 0–100 (or `null` for unknown), and does nothing
+    on a `JobContext` built outside a worker, so jobs stay unit-testable.
+
+**Not yet:**
+- An explicit signal that a reader has fallen behind the retention. Today it waits once at the
+  first missing position, skips it, and should reload its view; the dashboard will need to detect
+  this (for example, when the first event read is far beyond its position).
+- SSE endpoints, `IJobMonitor`/`IJobManager`, and the dashboard itself.
+- Faster wake-ups (C2/C3).
+
+Tests (20 new, 90 in all, each on net10.0 and net11.0):
+- **Event log:** one event per state change and none for no-ops, dense positions, paging, output
+  per run, purge by separate cutoffs.
+- **Gap handling:** hold at a gap, a gap filled later, timeout skip, consecutive gaps.
+- **Bus:** subscribe from now, catch up from a position then continue live.
+- **Executor:** output capture from `Information` up, capture off, per-flush and per-run limits
+  with markers, progress coalescing, `TryCancel`.
+- **Host:** cancellation delivered through the event log with lease renewal set to 1 minute, and
+  output plus events end to end.
+- **Scheduler:** housekeeping purges events and output.

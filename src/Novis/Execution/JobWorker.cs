@@ -20,6 +20,7 @@ namespace Novis.Execution;
 internal sealed partial class JobWorker : BackgroundService
 {
     private readonly RunExecutor _executor;
+    private readonly IJobEventBus _events;
     private readonly JobCatalog _catalog;
     private readonly IJobStore _store;
     private readonly NovisOptions _novis;
@@ -33,6 +34,7 @@ internal sealed partial class JobWorker : BackgroundService
 
     public JobWorker(
         RunExecutor executor,
+        IJobEventBus events,
         JobCatalog catalog,
         IJobStore store,
         IOptions<NovisOptions> novis,
@@ -41,6 +43,7 @@ internal sealed partial class JobWorker : BackgroundService
         ILogger<JobWorker> logger)
     {
         _executor = executor;
+        _events = events;
         _catalog = catalog;
         _store = store;
         _novis = novis.Value;
@@ -82,6 +85,9 @@ internal sealed partial class JobWorker : BackgroundService
             return;
         }
 
+        // Cancellation events keep flowing during the shutdown grace period, until running attempts end.
+        using CancellationTokenSource watching = CancellationTokenSource.CreateLinkedTokenSource(_abort.Token);
+        Task watch = WatchCancellationsAsync(watching.Token);
         try
         {
             if (await PublishDefinitionsAsync(stoppingToken).ConfigureAwait(false))
@@ -96,6 +102,50 @@ internal sealed partial class JobWorker : BackgroundService
             {
                 LogWaitingForRuns(_logger, running.Length);
                 await Task.WhenAll(running).ConfigureAwait(false);
+            }
+
+            await watching.CancelAsync().ConfigureAwait(false);
+            await watch.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Follows the event log for cancellation requests aimed at runs executing here (about
+    /// <see cref="NovisOptions.EventPollInterval"/> instead of a lease renewal). Never throws.
+    /// </summary>
+    private async Task WatchCancellationsAsync(CancellationToken cancellationToken)
+    {
+        long? after = null;
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await foreach (JobEvent jobEvent in _events.SubscribeAsync(after, cancellationToken).ConfigureAwait(false))
+                {
+                    after = jobEvent.Position;
+                    if (jobEvent is { Kind: JobEventKind.RunCancellationRequested, RunId: { } runId })
+                    {
+                        _executor.TryCancel(runId);
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+#pragma warning disable CA1031 // A dropped subscription is resumed from the last position seen.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                LogWatchFailed(_logger, ex);
+                try
+                {
+                    await Task.Delay(_options.PollInterval, _time, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
             }
         }
     }
@@ -243,6 +293,11 @@ internal sealed partial class JobWorker : BackgroundService
             failures.Add($"{nameof(NovisWorkerOptions)}.{nameof(options.PollInterval)} must be positive.");
         }
 
+        if (options.OutputFlushInterval <= TimeSpan.Zero || options.MaxOutputLinesPerFlush <= 0 || options.MaxOutputLinesPerRun <= 0)
+        {
+            failures.Add($"{nameof(NovisWorkerOptions)}.{nameof(options.OutputFlushInterval)}, {nameof(options.MaxOutputLinesPerFlush)} and {nameof(options.MaxOutputLinesPerRun)} must be positive.");
+        }
+
         if (options.LeaseRenewalInterval <= TimeSpan.Zero || options.LeaseRenewalInterval >= options.LeaseDuration)
         {
             failures.Add($"{nameof(NovisWorkerOptions)}.{nameof(options.LeaseRenewalInterval)} must be positive and shorter than {nameof(options.LeaseDuration)}.");
@@ -273,4 +328,7 @@ internal sealed partial class JobWorker : BackgroundService
 
     [LoggerMessage(2105, LogLevel.Information, "Waiting for {Count} running attempts to finish before stopping.")]
     private static partial void LogWaitingForRuns(ILogger logger, int count);
+
+    [LoggerMessage(2106, LogLevel.Warning, "Following the event log for cancellations failed; resuming. Lease renewal still delivers cancellations meanwhile.")]
+    private static partial void LogWatchFailed(ILogger logger, Exception exception);
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -12,18 +13,37 @@ namespace Novis.Execution;
 
 /// <summary>
 /// Executes one claimed attempt: creates the job in its own DI scope, keeps the lease alive while
-/// it runs, then records the attempt in history and completes or retries the run.
+/// it runs, captures its live output, then records the attempt in history and completes or retries
+/// the run.
 /// </summary>
 internal sealed partial class RunExecutor(
     JobCatalog catalog,
     IJobStore store,
     IJobHistoryStore history,
+    IJobEventStore events,
     IServiceScopeFactory scopes,
     IOptions<NovisWorkerOptions> options,
     TimeProvider time,
     ILogger<RunExecutor> logger)
 {
     private readonly NovisWorkerOptions _options = options.Value;
+    private readonly ConcurrentDictionary<Guid, Action> _cancellers = new();
+
+    /// <summary>
+    /// Cancels a run executing in this process, as requested through the event log. The lease
+    /// renewal delivers the same request later if this is missed.
+    /// </summary>
+    /// <returns><see langword="false"/> if the run isn't executing here.</returns>
+    public bool TryCancel(Guid runId)
+    {
+        if (!_cancellers.TryGetValue(runId, out Action? cancel))
+        {
+            return false;
+        }
+
+        cancel();
+        return true;
+    }
 
     /// <param name="run">A run claimed by this process (it carries the lease id).</param>
     /// <param name="abortToken">
@@ -62,25 +82,32 @@ internal sealed partial class RunExecutor(
         activity?.SetTag(NovisInstrumentation.RunIdTag, run.Id);
         activity?.SetTag(NovisInstrumentation.AttemptTag, run.Attempt);
 
+        // Started before the output capture begins, so the flush loop's own logging isn't captured.
+        RunOutputCollector? output = _options.CaptureOutput ? new(run, events, _options, time, logger) : null;
+        using CancellationTokenSource outputFlushing = new();
+        Task flushOutput = output?.RunFlushLoopAsync(outputFlushing.Token) ?? Task.CompletedTask;
+
+        _cancellers[run.Id] = () =>
+        {
+            if (stopReason.TrySetCancelled())
+            {
+                LogCancellationRequested(logger, run.JobName, run.Id);
+                try
+                {
+                    stop.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The attempt finished meanwhile.
+                }
+            }
+        };
+
         Task keepLease = KeepLeaseAsync(run, leaseId, stopReason, stop, leaseKeeping.Token);
         Exception? exception = null;
         try
         {
-            AsyncServiceScope scope = scopes.CreateAsyncScope();
-            await using (scope.ConfigureAwait(false))
-            {
-                IJob job = registration.Create(scope.ServiceProvider);
-                JobContext context = new()
-                {
-                    JobName = run.JobName,
-                    RunId = run.Id,
-                    Attempt = run.Attempt,
-                    Queue = run.Queue,
-                    ScheduledFor = run.ScheduledFor,
-                    Trigger = run.Trigger,
-                };
-                await job.ExecuteAsync(context, jobCancellation.Token).ConfigureAwait(false);
-            }
+            await RunJobAsync(registration, run, output, jobCancellation.Token).ConfigureAwait(false);
         }
 #pragma warning disable CA1031 // Any exception from the job is its outcome, not ours to propagate.
         catch (Exception ex)
@@ -90,8 +117,15 @@ internal sealed partial class RunExecutor(
         }
         finally
         {
+            _cancellers.TryRemove(run.Id, out _);
             await leaseKeeping.CancelAsync().ConfigureAwait(false);
             await keepLease.ConfigureAwait(false);
+            await outputFlushing.CancelAsync().ConfigureAwait(false);
+            await flushOutput.ConfigureAwait(false);
+            if (output is not null)
+            {
+                await output.FlushAsync(final: true).ConfigureAwait(false);
+            }
         }
 
         TimeSpan duration = time.GetElapsedTime(startTimestamp);
@@ -146,6 +180,38 @@ internal sealed partial class RunExecutor(
         await FinishAsync(run, leaseId, outcome, startedAt, jobError, retryAt, completedAt).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Creates and runs the job in its own scope. Log entries written in this async flow, including
+    /// from the job's constructor, are captured as run output; the capture ends when this returns.
+    /// </summary>
+    private async Task RunJobAsync(JobRegistration registration, JobRun run, RunOutputCollector? output, CancellationToken cancellationToken)
+    {
+        RunOutputLoggerProvider.Scope? capture = output is null ? null : RunOutputLoggerProvider.Capture(output);
+        try
+        {
+            AsyncServiceScope scope = scopes.CreateAsyncScope();
+            await using (scope.ConfigureAwait(false))
+            {
+                IJob job = registration.Create(scope.ServiceProvider);
+                JobContext context = new()
+                {
+                    JobName = run.JobName,
+                    RunId = run.Id,
+                    Attempt = run.Attempt,
+                    Queue = run.Queue,
+                    ScheduledFor = run.ScheduledFor,
+                    Trigger = run.Trigger,
+                    ProgressSink = output is null ? null : output.ReportProgress,
+                };
+                await job.ExecuteAsync(context, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            capture?.Dispose();
+        }
+    }
+
     private static DateTimeOffset? RetryAt(JobDefinition definition, int attempt, DateTimeOffset now) =>
         RetryBackoff.CanRetry(definition.Retry, attempt) ? now + RetryBackoff.GetDelay(definition.Retry, attempt) : null;
 
@@ -182,8 +248,8 @@ internal sealed partial class RunExecutor(
                 none).ConfigureAwait(false);
 
             bool held = retryAt is { } dueAt
-                ? await store.RetryAsync(run.Id, leaseId, dueAt, none).ConfigureAwait(false)
-                : await store.CompleteAsync(run.Id, leaseId, none).ConfigureAwait(false);
+                ? await store.RetryAsync(run.Id, leaseId, dueAt, outcome, none).ConfigureAwait(false)
+                : await store.CompleteAsync(run.Id, leaseId, outcome, none).ConfigureAwait(false);
             if (!held)
             {
                 LogLeaseLostAtFinish(logger, run.JobName, run.Id, run.Attempt);

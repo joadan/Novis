@@ -21,4 +21,11 @@ public sealed class NovisOptions
     /// <see cref="NovisSchedulerOptions.ServerTimeout"/>. Default 15 seconds.
     /// </summary>
     public TimeSpan HeartbeatInterval { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// How often this process reads the event log (one poller per process, Worker and Dashboard
+    /// roles). This is how quickly cancellations reach workers and changes reach the dashboard.
+    /// Default 0.5 seconds.
+    /// </summary>
+    public TimeSpan EventPollInterval { get; set; } = TimeSpan.FromMilliseconds(500);
 }

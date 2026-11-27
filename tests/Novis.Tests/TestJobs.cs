@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 
+using Microsoft.Extensions.Logging;
+
 namespace Novis.Tests;
 
 /// <summary>Shared state between a test and the jobs it runs; register as a singleton.</summary>
@@ -8,6 +10,12 @@ public sealed class Probe
     public ConcurrentQueue<JobContext> Contexts { get; } = new();
 
     public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>Lets a test hold a job at a point until it is released.</summary>
+    public TaskCompletionSource Gate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>The job's injected logger, set when the job is created.</summary>
+    public ILogger? Logger { get; set; }
 
     /// <summary>What the job does; completes at once by default.</summary>
     public Func<JobContext, CancellationToken, Task> Behavior { get; set; } = static (_, _) => Task.CompletedTask;
@@ -29,11 +37,12 @@ public sealed class ScopedDependency(Probe probe) : IAsyncDisposable
 }
 
 [Job(Name = "probe", MaxAttempts = 2, TimeoutSeconds = 5)]
-public sealed class ProbeJob(Probe probe, ScopedDependency dependency) : IJob
+public sealed class ProbeJob(Probe probe, ScopedDependency dependency, ILogger<ProbeJob> logger) : IJob
 {
     public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken)
     {
         GC.KeepAlive(dependency);
+        probe.Logger = logger;
         probe.Contexts.Enqueue(context);
         probe.Started.TrySetResult();
         return probe.Behavior(context, cancellationToken);

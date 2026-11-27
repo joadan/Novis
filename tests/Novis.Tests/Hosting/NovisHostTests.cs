@@ -88,10 +88,70 @@ public sealed class NovisHostTests
         await host.StopAsync(Ct);
     }
 
+    [Fact]
+    public async Task Cancellation_reaches_a_running_job_through_the_event_log()
+    {
+        Probe probe = new() { Behavior = Probe.WaitForCancellation };
+        using IHost host = BuildHost(probe, novis => novis.AddJob<ProbeJob>(), services =>
+        {
+            services.AddScoped<ScopedDependency>();
+            services.Configure<NovisOptions>(o => o.EventPollInterval = FastPoll);
+            // Renewal far beyond the test's wait, so only the event log can deliver the cancellation.
+            services.Configure<NovisWorkerOptions>(o => (o.LeaseDuration, o.LeaseRenewalInterval) = (TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(1)));
+        });
+        await host.StartAsync(Ct);
+        IJobStore store = host.Services.GetRequiredService<IJobStore>();
+        JobRun run = await EnqueueProbeAsync(store);
+        await probe.Started.Task.WaitAsync(RealTimeout, Ct);
+
+        Assert.True(await store.RequestCancellationAsync(run.Id, Ct));
+
+        IJobHistoryStore history = host.Services.GetRequiredService<IJobHistoryStore>();
+        JobRunRecord record = await WaitForAsync(async () => (await history.QueryAsync(new JobHistoryQuery(), Ct)).Items.FirstOrDefault());
+        Assert.Equal(JobRunOutcome.Cancelled, record.Outcome); // the job's 5 s timeout would say TimedOut
+        await host.StopAsync(Ct);
+    }
+
+    [Fact]
+    public async Task Job_output_is_captured_end_to_end_and_its_events_are_in_the_log()
+    {
+        Probe probe = new();
+        probe.Behavior = (context, _) =>
+        {
+            probe.Logger!.LogInformation("Exporting {Rows} rows", 1200);
+            context.ReportProgress(100, "done");
+            return Task.CompletedTask;
+        };
+        using IHost host = BuildHost(probe, novis => novis.AddJob<ProbeJob>(), services => services.AddScoped<ScopedDependency>());
+        await host.StartAsync(Ct);
+        IJobStore store = host.Services.GetRequiredService<IJobStore>();
+        JobRun run = await EnqueueProbeAsync(store);
+
+        IJobEventStore events = host.Services.GetRequiredService<IJobEventStore>();
+        JobEvent completed = await WaitForAsync(async () =>
+            (await events.ReadAfterAsync(0, 100, Ct)).FirstOrDefault(e => e.Kind == JobEventKind.RunCompleted && e.RunId == run.Id));
+        Assert.Equal(JobRunOutcome.Succeeded, completed.Outcome);
+
+        IReadOnlyList<JobRunOutput> output = await events.GetOutputAsync(run.Id, 0, 100, Ct);
+        Assert.Contains(output, o => o is { Kind: JobRunOutputKind.Log, Message: "Exporting 1200 rows" });
+        Assert.Contains(output, o => o is { Kind: JobRunOutputKind.Progress, Percent: 100, Message: "done" });
+        Assert.All(output.Where(o => o.Kind == JobRunOutputKind.Log), o => Assert.Equal(typeof(ProbeJob).FullName, o.Category)); // Novis's own logs aren't run output
+        await host.StopAsync(Ct);
+    }
+
+    private static async Task<JobRun> EnqueueProbeAsync(IJobStore store)
+    {
+        await WaitForAsync(async () => (await store.GetDefinitionsAsync(Ct)).Count > 0 ? "published" : null);
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        JobRun run = new() { Id = Guid.CreateVersion7(), JobName = "probe", Queue = JobDefinition.DefaultQueue, Trigger = JobRunTrigger.Manual, ScheduledFor = now, EnqueuedAt = now, DueAt = now };
+        Assert.Equal(EnqueueResult.Enqueued, await store.TryEnqueueAsync(run, Ct));
+        return run;
+    }
+
     private static IHost BuildHost(Probe probe, Action<NovisBuilder> configure, Action<IServiceCollection>? services = null)
     {
         HostApplicationBuilder builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
-        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        builder.Logging.SetMinimumLevel(LogLevel.Information); // no console providers here; Information reaches run output
         builder.Services.AddSingleton(probe);
         builder.Services.AddNovis(novis => configure(novis.UseInMemoryStore()));
         builder.Services.Configure<NovisSchedulerOptions>(o => o.PollInterval = FastPoll);

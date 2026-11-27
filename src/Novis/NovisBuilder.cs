@@ -31,14 +31,19 @@ public sealed class NovisBuilder
     }
 
     /// <summary>
-    /// Keeps jobs, runs, servers, and history in process memory. Everything is lost on restart, and
-    /// only roles in this process share it; suitable for development, tests, and single-process hosts.
+    /// Keeps jobs, runs, servers, events, output, and history in process memory. Everything is lost
+    /// on restart, and only roles in this process share it; suitable for development, tests, and
+    /// single-process hosts.
     /// </summary>
     public NovisBuilder UseInMemoryStore()
     {
+        Services.RemoveAll<InMemoryJobStore>();
         Services.RemoveAll<IJobStore>();
+        Services.RemoveAll<IJobEventStore>();
         Services.RemoveAll<IJobHistoryStore>();
-        Services.AddSingleton<IJobStore, InMemoryJobStore>();
+        Services.AddSingleton(static sp => new InMemoryJobStore(sp.GetService<TimeProvider>() ?? TimeProvider.System));
+        Services.AddSingleton<IJobStore>(static sp => sp.GetRequiredService<InMemoryJobStore>());
+        Services.AddSingleton<IJobEventStore>(static sp => sp.GetRequiredService<InMemoryJobStore>().Events);
         Services.AddSingleton<IJobHistoryStore, InMemoryJobHistoryStore>();
         return this;
     }

@@ -6,8 +6,26 @@ namespace Novis.Storage;
 /// many processes at once; the atomicity each one needs is stated on the method.
 /// </summary>
 /// <remarks>
-/// Stores never read a clock: callers pass the current time, so all roles agree on one
-/// <see cref="TimeProvider"/> and stores stay deterministic in tests.
+/// <para>
+/// Stores never read a clock for decisions: callers pass the current time, so all roles agree on
+/// one <see cref="TimeProvider"/> and stores stay deterministic in tests. Only event timestamps come
+/// from the store.
+/// </para>
+/// <para>
+/// <b>Events.</b> Every state change appends a <see cref="JobEvent"/> to the log that the paired
+/// <see cref="IJobEventStore"/> reads, in the same transaction (or lock) as the change itself:
+/// <list type="bullet">
+/// <item><see cref="UpsertDefinitionsAsync"/>: <see cref="JobEventKind.DefinitionsChanged"/>, if anything was added or changed.</item>
+/// <item><see cref="DeleteDefinitionAsync"/>: <see cref="JobEventKind.JobRemoved"/>.</item>
+/// <item><see cref="TryAdvanceAsync"/> and <see cref="TryEnqueueAsync"/>: <see cref="JobEventKind.RunEnqueued"/> when a run is enqueued.</item>
+/// <item><see cref="SetPausedAsync"/>: <see cref="JobEventKind.JobPaused"/> or <see cref="JobEventKind.JobResumed"/>, if the flag changed.</item>
+/// <item><see cref="ClaimAsync"/>: <see cref="JobEventKind.RunStarted"/> per claimed run.</item>
+/// <item><see cref="CompleteAsync"/>: <see cref="JobEventKind.RunCompleted"/>; <see cref="RetryAsync"/>: <see cref="JobEventKind.RunRetrying"/>.</item>
+/// <item><see cref="RequestCancellationAsync"/>: <see cref="JobEventKind.RunCancellationRequested"/>, the first time only.</item>
+/// <item>Server registration, shutdown, and stale removal: <see cref="JobEventKind.ServersChanged"/> (heartbeats write none).</item>
+/// </list>
+/// Lease renewals and schedule advances without a run write no event.
+/// </para>
 /// </remarks>
 public interface IJobStore
 {
@@ -96,15 +114,24 @@ public interface IJobStore
     Task<LeaseStatus> RenewLeaseAsync(Guid runId, Guid leaseId, DateTimeOffset expiresAt, CancellationToken cancellationToken);
 
     /// <summary>Removes a claimed run after its final attempt has been recorded in the history store.</summary>
+    /// <param name="runId">The run.</param>
+    /// <param name="leaseId">The lease the caller holds.</param>
+    /// <param name="outcome">How the final attempt ended; carried by the <see cref="JobEventKind.RunCompleted"/> event.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns><see langword="false"/> if <paramref name="leaseId"/> no longer holds the run.</returns>
-    Task<bool> CompleteAsync(Guid runId, Guid leaseId, CancellationToken cancellationToken);
+    Task<bool> CompleteAsync(Guid runId, Guid leaseId, JobRunOutcome outcome, CancellationToken cancellationToken);
 
     /// <summary>
     /// Returns a claimed run to its queue for another attempt: increments <see cref="JobRun.Attempt"/>,
     /// sets <see cref="JobRun.DueAt"/>, and clears the lease.
     /// </summary>
+    /// <param name="runId">The run.</param>
+    /// <param name="leaseId">The lease the caller holds.</param>
+    /// <param name="dueAt">When the next attempt may be claimed.</param>
+    /// <param name="outcome">How the attempt that just ended went; carried by the <see cref="JobEventKind.RunRetrying"/> event.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
     /// <returns><see langword="false"/> if <paramref name="leaseId"/> no longer holds the run.</returns>
-    Task<bool> RetryAsync(Guid runId, Guid leaseId, DateTimeOffset dueAt, CancellationToken cancellationToken);
+    Task<bool> RetryAsync(Guid runId, Guid leaseId, DateTimeOffset dueAt, JobRunOutcome outcome, CancellationToken cancellationToken);
 
     /// <summary>
     /// Returns up to <paramref name="maxCount"/> running runs whose lease expired at or before

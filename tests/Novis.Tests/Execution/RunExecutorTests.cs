@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -21,25 +22,31 @@ public sealed class RunExecutorTests : IAsyncDisposable
     private readonly InMemoryJobHistoryStore _history = new();
     private readonly Probe _probe = new();
     private readonly ServiceProvider _services;
-    private readonly RunExecutor _executor;
+    private readonly NovisWorkerOptions _options = new() { LeaseRenewalInterval = RenewalInterval };
     private readonly JobCatalog _catalog = new([JobRegistration.FromAttribute<ProbeJob>()]);
+    private RunExecutor? _executor;
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public RunExecutorTests()
     {
-        _services = new ServiceCollection()
-            .AddSingleton(_probe)
-            .AddScoped<ScopedDependency>()
-            .BuildServiceProvider();
-        _executor = new RunExecutor(
-            _catalog,
-            _store,
-            _history,
-            _services.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new NovisWorkerOptions { LeaseRenewalInterval = RenewalInterval }),
-            _time,
-            NullLogger<RunExecutor>.Instance);
+        ServiceCollection services = new();
+        services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Trace));
+        services.AddSingleton<ILoggerProvider, RunOutputLoggerProvider>();
+        services.AddSingleton(_probe);
+        services.AddScoped<ScopedDependency>();
+        _services = services.BuildServiceProvider();
     }
+
+    /// <summary>Created on first use, so a test can adjust <see cref="_options"/> first.</summary>
+    private RunExecutor Executor => _executor ??= new RunExecutor(
+        _catalog,
+        _store,
+        _history,
+        _store.Events,
+        _services.GetRequiredService<IServiceScopeFactory>(),
+        Options.Create(_options),
+        _time,
+        NullLogger<RunExecutor>.Instance);
 
     public ValueTask DisposeAsync() => _services.DisposeAsync();
 
@@ -48,7 +55,7 @@ public sealed class RunExecutorTests : IAsyncDisposable
     {
         JobRun run = await ClaimAsync();
 
-        await _executor.ExecuteAsync(run, Ct);
+        await Executor.ExecuteAsync(run, Ct);
 
         JobRunRecord record = await SingleRecordAsync();
         Assert.Equal(JobRunOutcome.Succeeded, record.Outcome);
@@ -72,7 +79,7 @@ public sealed class RunExecutorTests : IAsyncDisposable
         _probe.Behavior = static (_, _) => throw new InvalidOperationException("boom");
         JobRun run = await ClaimAsync();
 
-        await _executor.ExecuteAsync(run, Ct);
+        await Executor.ExecuteAsync(run, Ct);
 
         JobRunRecord record = await SingleRecordAsync();
         Assert.Equal(JobRunOutcome.Failed, record.Outcome);
@@ -92,7 +99,7 @@ public sealed class RunExecutorTests : IAsyncDisposable
         _probe.Behavior = static (_, _) => throw new InvalidOperationException("boom");
         JobRun run = await ClaimAsync(attempt: 2);
 
-        await _executor.ExecuteAsync(run, Ct);
+        await Executor.ExecuteAsync(run, Ct);
 
         Assert.False((await SingleRecordAsync()).WillRetry);
         Assert.Empty(await _store.GetActiveRunsAsync(null, Ct));
@@ -103,7 +110,7 @@ public sealed class RunExecutorTests : IAsyncDisposable
     {
         JobRun run = await ClaimAsync(cancelFirst: true);
 
-        await _executor.ExecuteAsync(run, Ct);
+        await Executor.ExecuteAsync(run, Ct);
 
         JobRunRecord record = await SingleRecordAsync();
         Assert.Equal(JobRunOutcome.Cancelled, record.Outcome);
@@ -117,7 +124,7 @@ public sealed class RunExecutorTests : IAsyncDisposable
     {
         _probe.Behavior = Probe.WaitForCancellation;
         JobRun run = await ClaimAsync();
-        Task execution = _executor.ExecuteAsync(run, Ct);
+        Task execution = Executor.ExecuteAsync(run, Ct);
         await _probe.Started.Task.WaitAsync(RealTimeout, Ct);
 
         _time.Advance(RenewalInterval);
@@ -139,7 +146,7 @@ public sealed class RunExecutorTests : IAsyncDisposable
     {
         _probe.Behavior = Probe.WaitForCancellation;
         JobRun run = await ClaimAsync();
-        Task execution = _executor.ExecuteAsync(run, Ct);
+        Task execution = Executor.ExecuteAsync(run, Ct);
         await _probe.Started.Task.WaitAsync(RealTimeout, Ct);
 
         _time.Advance(TimeSpan.FromSeconds(5));
@@ -157,11 +164,11 @@ public sealed class RunExecutorTests : IAsyncDisposable
     {
         _probe.Behavior = Probe.WaitForCancellation;
         JobRun run = await ClaimAsync();
-        Task execution = _executor.ExecuteAsync(run, Ct);
+        Task execution = Executor.ExecuteAsync(run, Ct);
         await _probe.Started.Task.WaitAsync(RealTimeout, Ct);
 
         // The scheduler recovers the run as if the lease had expired.
-        await _store.RetryAsync(run.Id, run.LeaseId!.Value, Start, Ct);
+        await _store.RetryAsync(run.Id, run.LeaseId!.Value, Start, JobRunOutcome.Abandoned, Ct);
         _time.Advance(RenewalInterval);
         await execution.WaitAsync(RealTimeout, Ct);
 
@@ -177,7 +184,7 @@ public sealed class RunExecutorTests : IAsyncDisposable
         _probe.Behavior = Probe.WaitForCancellation;
         JobRun run = await ClaimAsync(attempt: 2); // the last attempt, yet it's requeued
         using CancellationTokenSource abort = new();
-        Task execution = _executor.ExecuteAsync(run, abort.Token);
+        Task execution = Executor.ExecuteAsync(run, abort.Token);
         await _probe.Started.Task.WaitAsync(RealTimeout, Ct);
 
         await abort.CancelAsync();
@@ -197,13 +204,159 @@ public sealed class RunExecutorTests : IAsyncDisposable
         await _store.UpsertDefinitionsAsync([new JobDefinition { Name = "elsewhere" }], Ct);
         JobRun run = await ClaimAsync(jobName: "elsewhere");
 
-        await _executor.ExecuteAsync(run, Ct);
+        await Executor.ExecuteAsync(run, Ct);
 
         JobRunRecord record = await SingleRecordAsync();
         Assert.Equal(JobRunOutcome.Failed, record.Outcome);
         Assert.Equal("Novis.JobNotRegistered", record.Error?.Type);
         Assert.Empty(await _store.GetActiveRunsAsync(null, Ct));
     }
+
+    // ---- Live output and event-driven cancellation ----------------------------------------
+
+    [Fact]
+    public async Task Job_log_entries_are_captured_as_run_output_from_information_up()
+    {
+        _probe.Behavior = (_, _) =>
+        {
+            ILogger logger = _probe.Logger!;
+            logger.LogDebug("not captured");
+            logger.LogInformation("Processed {Count} items", 3);
+            logger.LogWarning("Running low");
+            return Task.CompletedTask;
+        };
+        JobRun run = await ClaimAsync();
+
+        await Executor.ExecuteAsync(run, Ct);
+
+        IReadOnlyList<JobRunOutput> output = await _store.Events.GetOutputAsync(run.Id, 0, 100, Ct);
+        Assert.Equal(["Processed 3 items", "Running low"], output.Select(o => o.Message));
+        Assert.Equal([LogLevel.Information, LogLevel.Warning], output.Select(o => o.Level));
+        Assert.All(output, o =>
+        {
+            Assert.Equal(JobRunOutputKind.Log, o.Kind);
+            Assert.Equal(typeof(ProbeJob).FullName, o.Category);
+            Assert.Equal(1, o.Attempt);
+        });
+    }
+
+    [Fact]
+    public async Task Output_is_not_captured_when_disabled_or_outside_a_run()
+    {
+        _options.CaptureOutput = false;
+        _probe.Behavior = (context, _) =>
+        {
+            _probe.Logger!.LogWarning("not captured");
+            context.ReportProgress(50);
+            return Task.CompletedTask;
+        };
+        JobRun run = await ClaimAsync();
+
+        await Executor.ExecuteAsync(run, Ct);
+        _probe.Logger!.LogWarning("outside any run");
+
+        Assert.Empty(await _store.Events.GetOutputAsync(run.Id, 0, 100, Ct));
+    }
+
+    [Fact]
+    public async Task Lines_over_the_per_flush_limit_are_dropped_with_a_marker()
+    {
+        _options.MaxOutputLinesPerFlush = 3;
+        _probe.Behavior = LogLines(5);
+        JobRun run = await ClaimAsync();
+
+        await Executor.ExecuteAsync(run, Ct);
+
+        IReadOnlyList<JobRunOutput> output = await _store.Events.GetOutputAsync(run.Id, 0, 100, Ct);
+        Assert.Equal(["line 1", "line 2", "line 3", "2 log lines dropped (output limit: at most 3 per 1 s)."], output.Select(o => o.Message));
+        Assert.Equal(LogLevel.Warning, output[^1].Level);
+    }
+
+    [Fact]
+    public async Task Lines_over_the_per_run_limit_are_dropped_with_one_marker_at_the_end()
+    {
+        _options.MaxOutputLinesPerRun = 2;
+        _probe.Behavior = async (context, cancellationToken) =>
+        {
+            await LogLines(3)(context, cancellationToken);
+            await _probe.Gate.Task.WaitAsync(cancellationToken);
+            await LogLines(3)(context, cancellationToken);
+        };
+        JobRun run = await ClaimAsync();
+        Task execution = Executor.ExecuteAsync(run, Ct);
+        await _probe.Started.Task.WaitAsync(RealTimeout, Ct);
+
+        _time.Advance(TimeSpan.FromSeconds(1)); // a flush in between must not add a marker yet
+        await WaitUntilAsync(async () => (await _store.Events.GetOutputAsync(run.Id, 0, 100, Ct)).Count == 2);
+        _probe.Gate.SetResult();
+        await execution.WaitAsync(RealTimeout, Ct);
+
+        IReadOnlyList<JobRunOutput> output = await _store.Events.GetOutputAsync(run.Id, 0, 100, Ct);
+        Assert.Equal(["line 1", "line 2", "4 log lines dropped (output limit: at most 2 per run)."], output.Select(o => o.Message));
+    }
+
+    [Fact]
+    public async Task Progress_is_coalesced_per_flush_and_the_latest_wins()
+    {
+        _probe.Behavior = async (context, cancellationToken) =>
+        {
+            context.ReportProgress(10, "starting");
+            context.ReportProgress(20, "halfway there");
+            await _probe.Gate.Task.WaitAsync(cancellationToken);
+            context.ReportProgress(80);
+            context.ReportProgress(null, "finishing");
+        };
+        JobRun run = await ClaimAsync();
+        Task execution = Executor.ExecuteAsync(run, Ct);
+        await _probe.Started.Task.WaitAsync(RealTimeout, Ct);
+
+        _time.Advance(TimeSpan.FromSeconds(1));
+        await WaitUntilAsync(async () => (await _store.Events.GetOutputAsync(run.Id, 0, 100, Ct)).Count == 1);
+        _probe.Gate.SetResult();
+        await execution.WaitAsync(RealTimeout, Ct);
+
+        IReadOnlyList<JobRunOutput> output = await _store.Events.GetOutputAsync(run.Id, 0, 100, Ct);
+        Assert.All(output, o => Assert.Equal(JobRunOutputKind.Progress, o.Kind));
+        Assert.Equal([(20d, "halfway there"), (null, "finishing")], output.Select(o => (o.Percent, o.Message)));
+    }
+
+    [Fact]
+    public void Progress_outside_0_to_100_is_rejected_and_a_bare_context_ignores_reports()
+    {
+        JobContext context = new() { JobName = "probe", RunId = Guid.NewGuid(), Queue = "default", ScheduledFor = Start };
+
+        context.ReportProgress(42, "fine without a worker");
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.ReportProgress(101));
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.ReportProgress(double.NaN));
+    }
+
+    [Fact]
+    public async Task TryCancel_cancels_a_running_attempt_without_waiting_for_lease_renewal()
+    {
+        _probe.Behavior = Probe.WaitForCancellation;
+        JobRun run = await ClaimAsync();
+        Task execution = Executor.ExecuteAsync(run, Ct);
+        await _probe.Started.Task.WaitAsync(RealTimeout, Ct);
+
+        Assert.False(Executor.TryCancel(Guid.NewGuid()));
+        Assert.True(Executor.TryCancel(run.Id));
+        await execution.WaitAsync(RealTimeout, Ct); // no time advanced: no renewal happened
+
+        JobRunRecord record = await SingleRecordAsync();
+        Assert.Equal(JobRunOutcome.Cancelled, record.Outcome);
+        Assert.False(record.WillRetry);
+        Assert.False(Executor.TryCancel(run.Id));
+    }
+
+    private Func<JobContext, CancellationToken, Task> LogLines(int count) => (_, _) =>
+    {
+        for (int i = 1; i <= count; i++)
+        {
+            _probe.Logger!.LogInformation("line {Number}", i);
+        }
+
+        return Task.CompletedTask;
+    };
 
     // ---- Helpers --------------------------------------------------------------------------
 
