@@ -7,6 +7,7 @@ using Novis.Events;
 using Novis.Execution;
 using Novis.Hosting;
 using Novis.Jobs;
+using Novis.Management;
 using Novis.Scheduling;
 
 namespace Novis;
@@ -41,6 +42,8 @@ public static class NovisServiceCollectionExtensions
         services.TryAddSingleton<JobCatalog>();
         services.TryAddSingleton<JobScheduler>();
         services.TryAddSingleton<RunExecutor>();
+        services.TryAddSingleton<IJobManager, JobManager>();
+        services.TryAddSingleton<IJobMonitor, JobMonitor>();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, RunOutputLoggerProvider>());
 
         if (!services.Any(static d => d.ServiceType == typeof(JobEventBus)))

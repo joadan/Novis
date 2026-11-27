@@ -24,6 +24,9 @@ internal sealed class JobRegistration
 
     public JobDefinition Definition { get; }
 
+    /// <summary>The same job with another definition (configuration overrides applied).</summary>
+    public JobRegistration WithDefinition(JobDefinition definition) => new(definition, JobType, _factory);
+
     public Type JobType { get; }
 
     /// <summary>Creates the job from a run's scope, injecting its constructor dependencies.</summary>

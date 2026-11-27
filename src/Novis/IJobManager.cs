@@ -33,6 +33,25 @@ public interface IJobManager
     /// </summary>
     /// <returns><see langword="false"/> if no job has that name.</returns>
     Task<bool> RemoveJobAsync(string jobName, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Overrides the job's schedule from code and configuration. Takes effect from the next
+    /// occurrence (a run in progress is unaffected) and survives deploys until
+    /// <see cref="ResetScheduleAsync"/>. Validated before it is stored.
+    /// </summary>
+    /// <param name="jobName">The job.</param>
+    /// <param name="cron">A six-field cron expression with seconds, or <see langword="null"/> to keep the job's own.</param>
+    /// <param name="timeZoneId">An IANA time zone id, or <see langword="null"/> to keep the job's own.</param>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    /// <returns>
+    /// <see cref="ScheduleStatus.Ok"/>, or why not: unknown job, a job without a schedule
+    /// (<see cref="ScheduleStatus.NotRecurring"/>), invalid cron, unknown time zone, or neither given.
+    /// </returns>
+    Task<ScheduleChangeResult> SetScheduleAsync(string jobName, string? cron, string? timeZoneId, CancellationToken cancellationToken);
+
+    /// <summary>Removes the dashboard's schedule override, so the schedule from code and configuration applies again from the next occurrence.</summary>
+    /// <returns><see cref="ScheduleStatus.Ok"/> (also when there was no override), or <see cref="ScheduleStatus.JobNotFound"/>.</returns>
+    Task<ScheduleChangeResult> ResetScheduleAsync(string jobName, CancellationToken cancellationToken);
 }
 
 /// <summary>The result of <see cref="IJobManager.TriggerAsync"/>.</summary>

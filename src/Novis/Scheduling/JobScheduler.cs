@@ -20,7 +20,6 @@ internal sealed partial class JobScheduler
     private readonly NovisSchedulerOptions _options;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
-    private readonly CronSchedules _schedules = new();
     private readonly HashSet<(string Job, string? Cron, string? TimeZoneId)> _reportedBadSchedules = [];
     private DateTimeOffset? _lastHousekeepingAt;
 
@@ -75,56 +74,64 @@ internal sealed partial class JobScheduler
         CancellationToken cancellationToken)
     {
         Dictionary<string, JobDefinition> definitions = await getDefinitions().ConfigureAwait(false);
+        Dictionary<string, JobState> states = (await _store.GetStatesAsync(cancellationToken).ConfigureAwait(false))
+            .ToDictionary(s => s.JobName, StringComparer.Ordinal);
         HashSet<string> runnable = await GetRunnableJobsAsync(now, cancellationToken).ConfigureAwait(false);
 
-        // Orphaned jobs (no live worker) and jobs with a broken schedule are left out, so they can't
-        // fill the batch. An orphaned job's NextRunAt stays put; its MisfirePolicy applies once a
-        // worker comes back.
-        Dictionary<string, DateTimeOffset?> nextOccurrences = new(StringComparer.Ordinal);
+        // Orphaned jobs (no live worker) and jobs with a broken effective schedule are left out, so
+        // they can't fill the batch. An orphaned job's NextRunAt stays put; its MisfirePolicy applies
+        // once a worker comes back. A dashboard override can fix a broken schedule from code.
+        List<string> candidates = [];
         foreach (JobDefinition definition in definitions.Values)
         {
-            if (definition.Cron is not null
-                && runnable.Contains(definition.Name)
-                && TryGetNextOccurrence(definition, now, out DateTimeOffset? next))
+            if (runnable.Contains(definition.Name)
+                && JobSchedule.Effective(definition, states.GetValueOrDefault(definition.Name)) is { } schedule
+                && TryGetNextOccurrence(definition.Name, schedule, now, out _))
             {
-                nextOccurrences[definition.Name] = next;
+                candidates.Add(definition.Name);
             }
         }
 
-        if (nextOccurrences.Count == 0)
+        if (candidates.Count == 0)
         {
             return 0;
         }
 
         IReadOnlyList<JobState> due = await _store
-            .GetDueAsync(now, nextOccurrences.Keys, _options.BatchSize, cancellationToken)
+            .GetDueAsync(now, candidates, _options.BatchSize, cancellationToken)
             .ConfigureAwait(false);
 
         foreach (JobState state in due)
         {
-            await ScheduleAsync(definitions[state.JobName], state, nextOccurrences[state.JobName], now, cancellationToken).ConfigureAwait(false);
+            // The due state is fresher than the states read above (the override may have just changed).
+            if (definitions.TryGetValue(state.JobName, out JobDefinition? definition)
+                && JobSchedule.Effective(definition, state) is { } schedule
+                && TryGetNextOccurrence(definition.Name, schedule, now, out DateTimeOffset? next))
+            {
+                await ScheduleAsync(definition, schedule, state, next, now, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         return due.Count;
     }
 
     /// <summary>
-    /// Computes the job's first occurrence after <paramref name="now"/>. Occurrences between the
+    /// Computes the schedule's first occurrence after <paramref name="now"/>. Occurrences between the
     /// due one and now are coalesced: a job gets at most one run per poll.
     /// </summary>
     /// <returns><see langword="false"/> if the schedule is invalid (logged once per schedule).</returns>
-    private bool TryGetNextOccurrence(JobDefinition definition, DateTimeOffset now, out DateTimeOffset? next)
+    private bool TryGetNextOccurrence(string jobName, JobSchedule schedule, DateTimeOffset now, out DateTimeOffset? next)
     {
         try
         {
-            next = _schedules.GetNextOccurrence(definition, now);
+            next = CronSchedules.GetNextOccurrence(schedule, now);
             return true;
         }
         catch (FormatException ex)
         {
-            if (_reportedBadSchedules.Add((definition.Name, definition.Cron, definition.TimeZoneId)))
+            if (_reportedBadSchedules.Add((jobName, schedule.Cron, schedule.TimeZoneId)))
             {
-                LogInvalidSchedule(_logger, ex, definition.Name);
+                LogInvalidSchedule(_logger, ex, jobName);
             }
 
             next = null;
@@ -132,13 +139,13 @@ internal sealed partial class JobScheduler
         }
     }
 
-    private async Task ScheduleAsync(JobDefinition definition, JobState state, DateTimeOffset? next, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task ScheduleAsync(JobDefinition definition, JobSchedule schedule, JobState state, DateTimeOffset? next, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (next is null && state.NextRunAt is null)
         {
-            if (_reportedBadSchedules.Add((definition.Name, definition.Cron, definition.TimeZoneId)))
+            if (_reportedBadSchedules.Add((definition.Name, schedule.Cron, schedule.TimeZoneId)))
             {
-                LogNoFutureOccurrence(_logger, definition.Name, definition.Cron!);
+                LogNoFutureOccurrence(_logger, definition.Name, schedule.Cron);
             }
 
             return;

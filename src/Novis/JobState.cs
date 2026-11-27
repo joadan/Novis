@@ -18,4 +18,10 @@ public sealed record JobState
 
     /// <summary>The most recent occurrence a run was created for.</summary>
     public DateTimeOffset? LastScheduledAt { get; init; }
+
+    /// <summary>
+    /// The schedule set in the dashboard, which overrides the definition's; <see langword="null"/>
+    /// if none. Kept in the state, not the definition, so republishing definitions never clears it.
+    /// </summary>
+    public JobScheduleOverride? ScheduleOverride { get; init; }
 }

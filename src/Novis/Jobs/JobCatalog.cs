@@ -1,18 +1,24 @@
 using System.Diagnostics.CodeAnalysis;
 
+using Microsoft.Extensions.Configuration;
+
 namespace Novis.Jobs;
 
-/// <summary>The jobs registered in this process, by name.</summary>
+/// <summary>
+/// The jobs registered in this process, by name, with configuration overrides
+/// (<see cref="JobConfiguration"/>) applied to their definitions.
+/// </summary>
 internal sealed class JobCatalog
 {
     private readonly Dictionary<string, JobRegistration> _jobs;
 
-    /// <exception cref="InvalidOperationException">Two registrations share a name.</exception>
-    public JobCatalog(IEnumerable<JobRegistration> registrations)
+    /// <exception cref="InvalidOperationException">Two registrations share a name, or a configured value is invalid.</exception>
+    public JobCatalog(IEnumerable<JobRegistration> registrations, IConfiguration? configuration = null)
     {
         _jobs = new Dictionary<string, JobRegistration>(StringComparer.Ordinal);
-        foreach (JobRegistration registration in registrations)
+        foreach (JobRegistration fromCode in registrations)
         {
+            JobRegistration registration = fromCode.WithDefinition(JobConfiguration.Apply(fromCode.Definition, configuration));
             if (!_jobs.TryAdd(registration.Definition.Name, registration))
             {
                 JobRegistration other = _jobs[registration.Definition.Name];

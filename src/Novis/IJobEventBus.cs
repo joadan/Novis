@@ -86,4 +86,7 @@ public enum JobEventKind
 
     /// <summary>An attempt ended (see <see cref="JobEvent.Outcome"/>) and the run is queued for another attempt.</summary>
     RunRetrying = 9,
+
+    /// <summary>A job's schedule was overridden or reset in the dashboard; see <see cref="JobState.ScheduleOverride"/>.</summary>
+    ScheduleChanged = 10,
 }
