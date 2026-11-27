@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -6,13 +7,21 @@ namespace Novis.Scheduling;
 
 /// <summary>Hosts the Scheduler role: polls <see cref="JobScheduler"/> until the host stops.</summary>
 internal sealed partial class JobSchedulerService(
-    JobScheduler scheduler,
+    IServiceProvider services,
+    IOptions<NovisOptions> novis,
     IOptions<NovisSchedulerOptions> options,
     TimeProvider time,
     ILogger<JobSchedulerService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (!novis.Value.Roles.HasFlag(NovisRoles.Scheduler))
+        {
+            return;
+        }
+
+        // Resolved here rather than injected, so a process without the role never validates its options.
+        JobScheduler scheduler = services.GetRequiredService<JobScheduler>();
         TimeSpan pollInterval = options.Value.PollInterval;
 
         while (!stoppingToken.IsCancellationRequested)

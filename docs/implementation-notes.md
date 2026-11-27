@@ -248,3 +248,83 @@ both misfire policies, overlap, orphaned and stale or non-worker servers, manual
 zones across daylight saving (Europe/Stockholm), invalid cron and time zone, two schedulers racing,
 full batches, lease recovery with backoff, last attempt, cancellation and deleted jobs,
 housekeeping intervals, option validation, and the backoff formula.
+
+## Worker and hosting (branch `worker`)
+
+The Worker role, server registration, and `AddNovis`, so a host can now run all three roles:
+
+```csharp
+builder.Services.AddNovis(novis => novis
+    .UseInMemoryStore()
+    .AddJob<SendDigestJob>());
+```
+
+**Public surface added:** `AddNovis`, `NovisBuilder` (`AddJob<TJob>()`, `UseInMemoryStore()`,
+`Services`), `NovisOptions` (`ServerId`, `Roles`, `HeartbeatInterval`), and `NovisWorkerOptions`
+(`Queues`, `MaxConcurrency`, `PollInterval`, `LeaseDuration`, `LeaseRenewalInterval`). Everything else
+is internal.
+
+**Roles from configuration.** All three hosted services (server heartbeat, scheduler, worker) are
+always registered and return at once when their role is off, so `NovisOptions.Roles` can come from
+configuration. The scheduler resolves `JobScheduler` only when its role is on, so a process without
+the role never validates scheduler options.
+
+**Job registration (until the source generator).** `AddJob<TJob>()` reads the class's `[Job]` or
+`[RecurringJob]` attribute and builds the definition: the name defaults to the class name, and
+`MaxAttempts > 1` gets a default backoff of 10 s × 2ⁿ capped at 10 min, since the attribute can't
+express it. Jobs are created with `ActivatorUtilities.CreateFactory` (constructor injection, no DI
+registration needed). `TJob` is annotated `[DynamicallyAccessedMembers(PublicConstructors)]`, so
+this stays trim- and AOT-safe. Duplicate names fail when the catalog is built. Configuration
+overrides (`Novis:Jobs:<name>`) are **not implemented yet**.
+
+**Server registration.** Every process with any role upserts its `JobServer` (roles; queues and job
+names only for workers) every `HeartbeatInterval` (15 s), and removes it on shutdown.
+
+**Worker loop.** It publishes the catalog's definitions first (retrying if the store is down), then
+claims runs: it waits for one free slot (`MaxConcurrency`, default 10), takes every other free slot
+too, and claims that many runs of its own jobs from its queues. When it claims fewer runs than it
+has free slots, it waits `PollInterval` before claiming again.
+
+**Executing an attempt** (`RunExecutor`):
+- A fresh DI scope per run. The job's token combines the run's timeout, manual cancellation, a lost
+  lease, and the end of the shutdown grace period.
+- The lease is renewed every `LeaseRenewalInterval` (10 s; must be below `LeaseDuration`, 30 s).
+- `CancellationRequested` from a renewal cancels the job but keeps renewing until it stops, so the
+  run isn't recovered as abandoned while it winds down. `Lost` cancels the job and discards its
+  result: no history record and no complete or retry, because someone else owns the run.
+- Outcomes: no exception → `Succeeded`. Cancelled on request → `Cancelled`, not retried. Timeout →
+  `TimedOut`, retried per policy. Other exception → `Failed`, retried per policy; the error keeps
+  the exception type, message and full text.
+- History is written first, then complete or retry, without a cancellation token so the result
+  lands even during shutdown. If that fails, the lease expires and the scheduler recovers the run.
+- A run claimed with `CancellationRequested` is recorded as `Cancelled` with no `StartedAt`, without
+  executing. A run whose job isn't registered (catalog and claim disagree) is recorded as `Failed`
+  with `Novis.JobNotRegistered`.
+
+**Shutdown.** The worker stops claiming and lets running attempts finish until the host's shutdown
+timeout (30 s by default) ends; then their token is signalled. An attempt cut off that way is recorded as
+`Cancelled` and requeued at once as a new attempt **regardless of `MaxAttempts`**: shutdown isn't
+the job's fault. Consequence: a run's attempt number can exceed `MaxAttempts` across shutdowns.
+`IJob`'s docs describe this.
+
+**At-least-once.** If a worker loses its lease after the job has finished but before recording,
+the scheduler may already have retried the run, so the job can run twice. The worker's history
+record for that attempt overwrites the scheduler's `Abandoned` one. Jobs should be idempotent.
+
+**Telemetry.** An activity `novis.job.run` per attempt (tags `novis.job.name`, `novis.run.id`,
+`novis.run.attempt`, `novis.run.outcome`; error status unless succeeded), the counter
+`novis.worker.attempts.completed` and the histogram `novis.worker.attempt.duration` (seconds), both
+tagged with job name and outcome. Log event ids 2001–2201.
+
+**Not yet:**
+- `IJobMonitor`/`IJobManager` implementations; manual triggers go through `IJobStore.TryEnqueueAsync`.
+- Configuration overrides of job definitions.
+- Event bus publishing.
+- A clear startup error when no store is configured (today it's a DI resolution error).
+- Worker options are validated when the worker is constructed, even if the Worker role is off.
+
+Tests: registration and catalog (5), `RunExecutor` under a fake clock (9: success with scope
+disposal, failure and retry, last attempt, cancelled before start, lease renewal and cancellation
+via heartbeat, timeout, lost lease, shutdown requeue, unregistered job), and real-time host tests
+(3: a recurring job scheduled, executed and recorded end to end; shutdown waiting for a running
+attempt; a process without the Worker role running nothing).
