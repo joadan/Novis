@@ -1,6 +1,6 @@
 # Design note: how the dashboard and workers communicate
 
-Status: **accepted in direction** (2026-11-27); one open question at the end.
+Status: **accepted** (2026-11-27); decisions at the end.
 
 ## Starting point
 
@@ -174,8 +174,8 @@ worker.
 
 ## Changes to the current code
 
-- `IJobStore` (or a new narrow `IJobEventStore`): append events as part of the existing state
-  changes, and read events after a position.
+- `IJobStore` appends state events as part of the existing state changes; a new `IJobEventStore`
+  reads them, and stores and reads run output (see Decisions).
 - `JobEvent` gets a sequence number, plus kinds for progress and log output.
 - A store-backed `IJobEventBus` and a poller in the Dashboard and Worker roles.
 - Workers subscribe to cancel events for their runs; lease renewal stays as the fallback.
@@ -205,8 +205,33 @@ worker.
 - **After the run**, the dashboard shows the captured output for as long as it is retained; the
   history record keeps only the outcome and error.
 
-## Open question
+3. **Events get a separate `IJobEventStore`.** Output events are the bulk of the writes, and
+   readers (dashboard, workers) shouldn't need the full `IJobStore`.
 
-3. Events in `IJobStore`, or a separate `IJobEventStore` so a store can keep events elsewhere?
-   With live output in the first version, output events are the bulk of the writes, which is an
-   argument for a separate interface (and possibly a separate table for output).
+### What the split means
+
+There are two kinds of events, and they have different needs:
+
+| | State events (enqueued, started, completed, paused, cancel requested…) | Output events (log lines, progress) |
+|---|---|---|
+| Written by | `IJobStore`, inside the transaction that changes the state | The worker, through `IJobEventStore` |
+| Must be atomic with state | Yes; that is what makes the log trustworthy | No; losing a batch on a crash is acceptable |
+| Volume | A handful per run | Most of the writes |
+| Retention | Short, but long enough for readers to catch up (proposed 1 hour) | Proposed 24 hours, so finished runs can be inspected |
+
+So `IJobEventStore` is the **read side for all events plus the write side for output**:
+
+- `ReadAfterAsync(position, limit)` — events after a position, for the dashboard and worker pollers.
+- `AppendOutputAsync(runId, batch)` — log lines and progress from a running job.
+- `GetOutputAsync(runId, …)` — the captured output of one run, for the run page.
+- `PurgeAsync(…)` — housekeeping, called by the scheduler.
+
+State events are still written by `IJobStore`, because only it can put them in the same
+transaction. That ties the two together: an `IJobEventStore` reads the log its `IJobStore` writes,
+so an adapter ships both (the EF Core adapter backs both with the same `DbContext`; the in-memory
+store shares one log). Output can live in its own table, which keeps the state-event log small and
+fast to poll.
+
+The poller merges both into one stream for SSE. Output events are not needed for catch-up of the
+dashboard's lists, only for an open run page, so a run page can read output by run id instead of
+following the global log.
