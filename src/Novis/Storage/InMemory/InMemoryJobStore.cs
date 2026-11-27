@@ -97,16 +97,24 @@ public sealed class InMemoryJobStore : IJobStore
     }
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<JobState>> GetDueAsync(DateTimeOffset now, int maxCount, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<JobState>> GetDueAsync(
+        DateTimeOffset now,
+        IReadOnlyCollection<string> jobNames,
+        int maxCount,
+        CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(jobNames);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxCount);
         cancellationToken.ThrowIfCancellationRequested();
+
+        HashSet<string> names = new(jobNames, StringComparer.Ordinal);
 
         lock (_lock)
         {
             return Task.FromResult<IReadOnlyList<JobState>>(
                 [.. _states.Values
-                    .Where(s => !s.IsPaused
+                    .Where(s => names.Contains(s.JobName)
+                        && !s.IsPaused
                         && _definitions[s.JobName].Cron is not null
                         && (s.NextRunAt is null || s.NextRunAt <= now))
                     .OrderBy(s => s.NextRunAt ?? DateTimeOffset.MinValue)

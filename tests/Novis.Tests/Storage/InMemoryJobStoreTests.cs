@@ -64,7 +64,8 @@ public sealed class InMemoryJobStoreTests
         await AdvanceAsync("later", null, Now.AddMinutes(1));
         await _store.SetPausedAsync("paused", true, Ct);
 
-        IReadOnlyList<JobState> due = await _store.GetDueAsync(Now, 10, Ct);
+        IReadOnlyList<JobState> due = await _store.GetDueAsync(Now, ["new", "due", "later", "paused", "manual"], 10, Ct);
+        Assert.Equal(["due"], (await _store.GetDueAsync(Now, ["due", "later"], 10, Ct)).Select(s => s.JobName));
 
         Assert.Equal(["new", "due"], due.Select(s => s.JobName));
     }

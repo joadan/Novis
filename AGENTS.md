@@ -7,7 +7,8 @@ before adding or changing features. Record where the code differs from it in
 ## Status
 
 Early design. Core contracts are in `src/Novis`, with an in-memory store
-(`Novis.Storage.InMemory`) as the first implementation; decisions and open questions are in
+(`Novis.Storage.InMemory`) and the Scheduler role (`Novis.Scheduling`, not yet wired into DI);
+decisions and open questions are in
 `docs/implementation-notes.md`. Build with `dotnet build` and test with `dotnet test` from the repo
 root (xUnit v3 on Microsoft.Testing.Platform, opted into through `global.json`).
 
