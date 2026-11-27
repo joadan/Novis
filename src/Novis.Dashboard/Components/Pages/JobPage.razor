@@ -3,7 +3,7 @@
 
 <PageTitle>@Name · Novis</PageTitle>
 
-<main class="nv-main nv-main-tight">
+<main class="nv-main nv-main-tight" inert="@_editing">
     <nav class="nv-breadcrumb" aria-label="Breadcrumb"><a href="./#jobs">Jobs</a> <span aria-hidden="true">/</span> @Name</nav>
 
     @if (LoadError is { } error)
@@ -50,6 +50,9 @@
                 {
                     <button type="button" class="nv-btn" disabled="@_busy" @onclick="() => SetPausedAsync(!row.IsPaused)">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"></path></svg>@(row.IsPaused ? "Resume scheduling" : "Pause scheduling")
+                    </button>
+                    <button type="button" class="nv-btn" @ref="_editButton" @onclick="() => OpenEditor(fromCard: false)">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>Edit schedule
                     </button>
                 }
             </div>
@@ -189,9 +192,12 @@
 
             <aside class="nv-col-side">
                 <section class="nv-card nv-card-pad" aria-labelledby="nv-schedule-h">
-                    <h2 id="nv-schedule-h" class="nv-h2">Schedule</h2>
                     @if (row.Job.Schedule is { } schedule)
                     {
+                        <div class="nv-card-title">
+                            <h2 id="nv-schedule-h" class="nv-h2">Schedule</h2>
+                            <button type="button" class="nv-link-btn nv-link-accent" aria-label="Edit schedule" @ref="_editLink" @onclick="() => OpenEditor(fromCard: true)">Edit</button>
+                        </div>
                         <div>
                             <div class="nv-schedule-text">@CronText.Describe(schedule.Cron)</div>
                             <div class="nv-mono nv-small nv-muted" style="margin-top: 4px">@schedule.Cron · @(schedule.TimeZoneId ?? "UTC")</div>
@@ -227,6 +233,7 @@
                     }
                     else
                     {
+                        <h2 id="nv-schedule-h" class="nv-h2">Schedule</h2>
                         <p class="nv-muted" style="margin: 0">No schedule: this job runs only when triggered, with Run now.</p>
                     }
                 </section>
@@ -259,6 +266,11 @@
     }
 </main>
 
+@if (_editing && _model?.Row.Job is { Schedule: not null } editedJob)
+{
+    <EditScheduleDialog Job="editedJob" Now="Now" OnClose="CloseEditorAsync" />
+}
+
 @code {
     private const int MaxLines = 500;
 
@@ -270,6 +282,11 @@
     private Guid? _followedRun;
     private long _afterSequence;
     private JobRunOutput? _progress;
+    private bool _editing;
+    private bool _editFromCard;
+    private bool _returnFocus;
+    private ElementReference _editButton;
+    private ElementReference _editLink;
 
     [Parameter]
     public string Name { get; set; } = "";
@@ -373,6 +390,41 @@
         Microsoft.Extensions.Logging.LogLevel.Critical => "CRT",
         _ => "INF",
     };
+
+    private void OpenEditor(bool fromCard)
+    {
+        _notice = null;
+        _editing = true;
+        _editFromCard = fromCard;
+    }
+
+    private async Task CloseEditorAsync(string? notice)
+    {
+        _editing = false;
+        _returnFocus = true; // back to the button that opened the panel
+        if (notice is not null)
+        {
+            _notice = notice;
+            await RefreshAsync();
+        }
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_returnFocus && !_editing)
+        {
+            _returnFocus = false;
+            try
+            {
+                await (_editFromCard ? _editLink : _editButton).FocusAsync();
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException or TaskCanceledException)
+            {
+                // The button isn't there any more (the job lost its schedule while the panel was open).
+            }
+        }
+    }
 
     private async Task RunNowAsync()
     {

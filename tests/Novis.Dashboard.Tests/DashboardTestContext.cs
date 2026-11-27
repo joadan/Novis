@@ -25,6 +25,7 @@ public abstract class DashboardTestContext : BunitContext
         Services.AddSingleton(Options.Create(new NovisDashboardOptions { DisplayTimeZone = TimeZoneInfo.Utc }));
         Services.AddScoped<DashboardData>();
         Services.AddScoped<LiveStatus>();
+        Services.AddScoped<DialogState>();
 
         // Not interactive: pages render and handle clicks, but don't start their live loops (deterministic tests).
         Renderer.SetRendererInfo(new RendererInfo("Static", isInteractive: false));
@@ -33,6 +34,7 @@ public abstract class DashboardTestContext : BunitContext
     internal static JobSummary Job(
         string name,
         string? cron = "0 0 7 * * *",
+        string? timeZoneId = null,
         bool paused = false,
         bool orphaned = false,
         JobScheduleOverride? scheduleOverride = null,
@@ -43,6 +45,7 @@ public abstract class DashboardTestContext : BunitContext
             {
                 Name = name,
                 Cron = cron,
+                TimeZoneId = timeZoneId,
                 Queue = "default",
                 Retry = maxAttempts > 1 ? new JobRetryPolicy(maxAttempts, TimeSpan.FromSeconds(10), 2, TimeSpan.FromMinutes(10)) : JobRetryPolicy.None,
             },

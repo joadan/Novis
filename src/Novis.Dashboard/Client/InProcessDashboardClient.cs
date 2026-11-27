@@ -43,6 +43,15 @@ internal sealed class InProcessDashboardClient(
     public Task<SchedulePreview> PreviewScheduleAsync(string cron, string? timeZoneId, int count, CancellationToken cancellationToken) =>
         Task.FromResult(monitor.PreviewSchedule(cron, timeZoneId, count));
 
+    public Task<IReadOnlyList<string>> GetTimeZoneIdsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(TimeZoneIds.Value);
+
+    public Task<ScheduleChangeResult> SetScheduleAsync(string jobName, string? cron, string? timeZoneId, CancellationToken cancellationToken) =>
+        manager.SetScheduleAsync(jobName, cron, timeZoneId, cancellationToken);
+
+    public Task<ScheduleChangeResult> ResetScheduleAsync(string jobName, CancellationToken cancellationToken) =>
+        manager.ResetScheduleAsync(jobName, cancellationToken);
+
     public Task<TriggerResult> TriggerAsync(string jobName, CancellationToken cancellationToken) =>
         manager.TriggerAsync(jobName, cancellationToken);
 
@@ -60,6 +69,28 @@ internal sealed class InProcessDashboardClient(
 
     public IAsyncEnumerable<JobEvent> SubscribeAsync(long? afterPosition, CancellationToken cancellationToken) =>
         events.SubscribeAsync(afterPosition, cancellationToken);
+
+    /// <summary>
+    /// The machine's zones as IANA ids. Windows lists its own ids, which map to one IANA id each
+    /// (W. Europe Standard Time to Europe/Berlin), so other IANA ids are typed rather than picked there.
+    /// </summary>
+    private static readonly Lazy<IReadOnlyList<string>> TimeZoneIds = new(static () =>
+    {
+        SortedSet<string> ids = new(StringComparer.Ordinal) { "UTC" };
+        foreach (TimeZoneInfo zone in TimeZoneInfo.GetSystemTimeZones())
+        {
+            if (zone.HasIanaId)
+            {
+                ids.Add(zone.Id);
+            }
+            else if (TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out string? iana))
+            {
+                ids.Add(iana);
+            }
+        }
+
+        return [.. ids];
+    });
 
     private static JobRunRecord? Redact(JobRunRecord? record) =>
         record?.Error is { Details: not null } error ? record with { Error = error with { Details = null } } : record;

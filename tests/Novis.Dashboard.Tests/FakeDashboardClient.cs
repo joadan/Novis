@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 
+using Cronos;
+
 namespace Novis.Dashboard.Tests;
 
 /// <summary>An <see cref="IJobDashboardClient"/> over in-memory lists that records the commands it gets.</summary>
@@ -13,6 +15,9 @@ internal sealed class FakeDashboardClient : IJobDashboardClient
     public List<DateTimeOffset> NextRuns { get; } = [];
     public List<string> Commands { get; } = [];
     public EnqueueResult TriggerResult { get; set; } = EnqueueResult.Enqueued;
+    public List<(string Cron, string? TimeZoneId)> Previews { get; } = [];
+    public ScheduleChangeResult? NextScheduleResult { get; set; }
+    public DateTimeOffset Now { get; set; } = DashboardTestContext.Now;
 
     public Task<IReadOnlyList<JobSummary>> GetJobsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<JobSummary>>([.. Jobs]);
 
@@ -32,8 +37,55 @@ internal sealed class FakeDashboardClient : IJobDashboardClient
     public Task<IReadOnlyList<JobRunOutput>> GetOutputAsync(Guid runId, long afterSequence, int limit, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<JobRunOutput>>([.. Output.Where(o => o.RunId == runId && o.Sequence > afterSequence).Take(limit)]);
 
-    public Task<SchedulePreview> PreviewScheduleAsync(string cron, string? timeZoneId, int count, CancellationToken cancellationToken) =>
-        Task.FromResult(new SchedulePreview(ScheduleStatus.Ok, null, [.. NextRuns.Take(count)]));
+    /// <summary>Validates and computes occurrences like the scheduler, unless <see cref="NextRuns"/> are given.</summary>
+    public Task<SchedulePreview> PreviewScheduleAsync(string cron, string? timeZoneId, int count, CancellationToken cancellationToken)
+    {
+        Previews.Add((cron, timeZoneId));
+        if (NextRuns.Count > 0)
+        {
+            return Task.FromResult(new SchedulePreview(ScheduleStatus.Ok, null, [.. NextRuns.Take(count)]));
+        }
+
+        CronExpression expression;
+        try
+        {
+            expression = CronExpression.Parse(cron, CronFormat.IncludeSeconds);
+        }
+        catch (CronFormatException ex)
+        {
+            return Task.FromResult(new SchedulePreview(ScheduleStatus.InvalidCron, $"'{cron}' is not a valid cron expression: {ex.Message}", []));
+        }
+
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById(timeZoneId ?? "UTC", out TimeZoneInfo? zone))
+        {
+            return Task.FromResult(new SchedulePreview(ScheduleStatus.UnknownTimeZone, $"'{timeZoneId}' is not a known time zone.", []));
+        }
+
+        return Task.FromResult(new SchedulePreview(ScheduleStatus.Ok, null, [.. expression.GetOccurrences(Now, Now.AddYears(1), zone, fromInclusive: false).Take(count)]));
+    }
+
+    public Task<IReadOnlyList<string>> GetTimeZoneIdsAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<string>>(["America/New_York", "Asia/Tokyo", "Europe/Stockholm", "UTC"]);
+
+    public Task<ScheduleChangeResult> SetScheduleAsync(string jobName, string? cron, string? timeZoneId, CancellationToken cancellationToken)
+    {
+        Commands.Add($"set-schedule {jobName} {cron} {timeZoneId}");
+        if (NextScheduleResult is { } result)
+        {
+            NextScheduleResult = null;
+            return Task.FromResult(result);
+        }
+
+        Update(jobName, state => state with { ScheduleOverride = new JobScheduleOverride { Cron = cron, TimeZoneId = timeZoneId, SetAt = Now } });
+        return Task.FromResult(new ScheduleChangeResult(ScheduleStatus.Ok));
+    }
+
+    public Task<ScheduleChangeResult> ResetScheduleAsync(string jobName, CancellationToken cancellationToken)
+    {
+        Commands.Add($"reset-schedule {jobName}");
+        Update(jobName, state => state with { ScheduleOverride = null });
+        return Task.FromResult(new ScheduleChangeResult(ScheduleStatus.Ok));
+    }
 
     public Task<TriggerResult> TriggerAsync(string jobName, CancellationToken cancellationToken)
     {
@@ -67,8 +119,13 @@ internal sealed class FakeDashboardClient : IJobDashboardClient
     private Task<bool> SetPaused(string jobName, bool paused)
     {
         Commands.Add($"{(paused ? "pause" : "resume")} {jobName}");
-        int index = Jobs.FindIndex(j => j.Definition.Name == jobName);
-        Jobs[index] = Jobs[index] with { State = Jobs[index].State with { IsPaused = paused } };
+        Update(jobName, state => state with { IsPaused = paused });
         return Task.FromResult(true);
+    }
+
+    private void Update(string jobName, Func<JobState, JobState> change)
+    {
+        int index = Jobs.FindIndex(j => j.Definition.Name == jobName);
+        Jobs[index] = Jobs[index] with { State = change(Jobs[index].State) };
     }
 }

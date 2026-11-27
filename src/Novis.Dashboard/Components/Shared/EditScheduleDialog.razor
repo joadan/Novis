@@ -1,0 +1,581 @@
+@implements IDisposable
+@inject IJobDashboardClient Client
+@inject DialogState Dialogs
+
+@* A modal side panel. Blazor's own FocusAsync moves focus in and back; two focus guards keep Tab inside;
+   the layout makes the rest of the page inert while it is open. No script of our own. *@
+<div class="nv-dialog-backdrop" @onclick="CancelAsync"></div>
+<section class="nv-dialog" role="dialog" aria-modal="true" aria-labelledby="nv-edit-h" aria-describedby="nv-edit-job" @onkeydown="OnKeyDownAsync">
+    <span class="nv-focus-guard" tabindex="0" @onfocus="FocusLastAsync"></span>
+    <form class="nv-dialog-form" novalidate @onsubmit="SaveAsync">
+        <div class="nv-dialog-head">
+            <div>
+                <h2 id="nv-edit-h" class="nv-dialog-title">Edit schedule</h2>
+                <p id="nv-edit-job" class="nv-muted">@Job.Definition.Name</p>
+            </div>
+            <button type="button" class="nv-icon-btn" aria-label="Close" @ref="_closeButton" @onclick="CancelAsync">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg>
+            </button>
+        </div>
+
+        <div class="nv-dialog-body">
+            <div class="nv-tabs nv-tabs-start" role="tablist" aria-label="How to set the schedule" @onkeydown="OnTabKey">
+                <button type="button" role="tab" id="nv-tab-simple" aria-controls="nv-panel-simple" aria-selected="@(_cronTab ? "false" : "true")" tabindex="@(_cronTab ? -1 : 0)" @ref="_simpleTab" @onclick="() => SelectTab(cron: false)">Simple</button>
+                <button type="button" role="tab" id="nv-tab-cron" aria-controls="nv-panel-cron" aria-selected="@(_cronTab ? "true" : "false")" tabindex="@(_cronTab ? 0 : -1)" @ref="_cronTabButton" @onclick="() => SelectTab(cron: true)">Cron expression</button>
+            </div>
+
+            <div role="tabpanel" id="nv-panel-simple" aria-labelledby="nv-tab-simple" hidden="@_cronTab">
+                @if (!_cronTab)
+                {
+                    <fieldset class="nv-presets">
+                        <legend class="nv-field-label">Repeat</legend>
+                        @if (_selected is null)
+                        {
+                            <p class="nv-hint">The current expression, <span class="nv-mono">@_cron</span>, isn't one of these. Saving keeps it; pick one to replace it.</p>
+                        }
+                        @foreach (PresetKind kind in SchedulePresets.All)
+                        {
+                            bool on = _selected == kind;
+                            PresetValues values = _values[kind];
+                            string id = $"nv-preset-{kind.ToString().ToLowerInvariant()}";
+                            <div class="nv-preset @(on ? "nv-preset-on" : null)" @key="kind">
+                                <input type="radio" id="@id" name="nv-preset" value="@kind" checked="@on" @onchange="() => PickAsync(kind)" />
+                                <label for="@id">
+                                    <span class="nv-preset-name">@SchedulePresets.Label(kind, values)</span>
+                                    <span class="nv-preset-detail">@SchedulePresets.Detail(kind, values)</span>
+                                </label>
+                                <span class="nv-preset-cron" aria-hidden="true">@SchedulePresets.Cron(kind, values)</span>
+                                @if (on)
+                                {
+                                    <div class="nv-preset-options">
+                                        @switch (kind)
+                                        {
+                                            case PresetKind.Minutes:
+                                                <div class="nv-option">
+                                                    <label for="nv-interval">Interval</label>
+                                                    <select id="nv-interval" class="nv-input" value="@values.IntervalMinutes" @onchange="e => SetIntervalAsync(e.Value)">
+                                                        @foreach (int n in SchedulePresets.Intervals)
+                                                        {
+                                                            <option value="@n">@(n == 1 ? "1 minute" : $"{n} minutes")</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                                break;
+                                            case PresetKind.Hourly:
+                                                <div class="nv-option">
+                                                    <label for="nv-minute">Minutes past the hour</label>
+                                                    <input id="nv-minute" class="nv-input nv-input-short" type="number" min="0" max="59" value="@values.MinuteOfHour" @onchange="e => SetMinuteAsync(e.Value)" aria-invalid="@Invalid(_optionError)" aria-describedby="@(_optionError is null ? null : "nv-option-error")" />
+                                                </div>
+                                                break;
+                                            default:
+                                                @if (kind == PresetKind.Weekly)
+                                                {
+                                                    <div class="nv-option">
+                                                        <label for="nv-day">Day</label>
+                                                        <select id="nv-day" class="nv-input" value="@values.Day" @onchange="e => SetDayAsync(e.Value)">
+                                                            @foreach (DayOfWeek day in SchedulePresets.Days)
+                                                            {
+                                                                <option value="@day">@day</option>
+                                                            }
+                                                        </select>
+                                                    </div>
+                                                }
+                                                <div class="nv-option">
+                                                    <label for="nv-time">Time</label>
+                                                    <input id="nv-time" class="nv-input" type="time" value="@SchedulePresets.Clock(values.Time)" @onchange="e => SetTimeAsync(e.Value)" aria-invalid="@Invalid(_optionError)" aria-describedby="@(_optionError is null ? null : "nv-option-error")" />
+                                                </div>
+                                                break;
+                                        }
+                                        @if (_optionError is { } optionError)
+                                        {
+                                            <span id="nv-option-error" class="nv-field-error">@optionError</span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </fieldset>
+                }
+            </div>
+
+            <div role="tabpanel" id="nv-panel-cron" aria-labelledby="nv-tab-cron" hidden="@(!_cronTab)">
+                @if (_cronTab)
+                {
+                    <div class="nv-field">
+                        <label for="nv-cron" class="nv-field-label">Cron expression <span class="nv-muted" style="font-weight: 400">· with seconds</span></label>
+                        <input id="nv-cron" class="nv-input nv-cron-input" spellcheck="false" autocomplete="off" value="@_cron" @oninput="CronInputAsync"
+                               aria-invalid="@Invalid(_cronError)" aria-describedby="nv-cron-fields nv-cron-reading" @ref="_cronInput" />
+                        <div id="nv-cron-fields" class="nv-cron-fields"><span>second</span> <span>minute</span> <span>hour</span> <span>day</span> <span>month</span> <span>weekday</span></div>
+                        <div id="nv-cron-reading" aria-live="polite">
+                            @if (_cronError is { } cronError)
+                            {
+                                <span class="nv-field-error">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg>
+                                    @cronError
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="nv-reading">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"></path></svg>
+                                    @CronText.Describe(_cron)
+                                </span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="nv-field">
+                <label for="nv-zone" class="nv-field-label">Time zone</label>
+                <input id="nv-zone" class="nv-input" list="nv-zones" spellcheck="false" autocomplete="off" value="@_zone" @oninput="ZoneInputAsync" @onchange="ZoneChangedAsync"
+                       aria-invalid="@Invalid(_zoneError)" aria-describedby="nv-zone-note" @ref="_zoneInput" />
+                <datalist id="nv-zones">
+                    @foreach ((string zoneId, string offset) in _zones)
+                    {
+                        <option value="@zoneId">@offset</option>
+                    }
+                </datalist>
+                @if (_zoneError is { } zoneError)
+                {
+                    <span id="nv-zone-note" class="nv-field-error">@zoneError</span>
+                }
+                else
+                {
+                    <span id="nv-zone-note" class="nv-hint">@ZoneNote</span>
+                }
+            </div>
+
+            <section class="nv-preview" aria-labelledby="nv-preview-h">
+                <div class="nv-preview-head">
+                    <h3 id="nv-preview-h" class="nv-preview-title">Next @PreviewCount runs</h3>
+                    @if (_preview is { IsValid: true })
+                    {
+                        <span class="nv-muted nv-small">@CronText.Describe(_cron)</span>
+                    }
+                </div>
+                @if (_preview is { IsValid: true } preview && _previewFormat is { } format)
+                {
+                    <ol class="nv-next-list">
+                        @foreach (DateTimeOffset next in preview.Occurrences)
+                        {
+                            <li><span>@format.Day(next, Now, seconds: !_cron.StartsWith("0 ", StringComparison.Ordinal), weekday: true)</span><span class="nv-muted">@DashboardFormat.Relative(next, Now)</span></li>
+                        }
+                    </ol>
+                    <span class="nv-muted nv-small">Times in @format.ZoneName</span>
+                }
+                else
+                {
+                    <p class="nv-hint">Fix the schedule above to see when it runs.</p>
+                }
+            </section>
+
+            <div class="nv-info">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+                <div class="nv-info-text">
+                    @if (Job.ConfiguredSchedule is { } fromCode)
+                    {
+                        <p>This overrides the schedule from code, <span class="nv-mono">@fromCode.Cron · @(fromCode.TimeZoneId ?? "UTC")</span>. Deploys don't undo it; the job shows <strong>edited</strong> until you reset it.</p>
+                    }
+                    <p>Takes effect from the next occurrence. A run in progress is not affected.</p>
+                    @if (Job.IsScheduleOverridden)
+                    {
+                        <button type="button" class="nv-link-btn" disabled="@_busy" @onclick="ResetAsync">Reset to code schedule</button>
+                    }
+                </div>
+            </div>
+
+            @if (_formError is { } formError)
+            {
+                <div class="nv-alert nv-alert-failure" role="alert"><span class="nv-alert-text">@formError</span></div>
+            }
+        </div>
+
+        <div class="nv-dialog-foot">
+            <button type="button" class="nv-btn" @onclick="CancelAsync">Cancel</button>
+            <button type="submit" class="nv-btn nv-btn-primary" disabled="@_busy" @ref="_saveButton">@(_busy ? "Saving…" : "Save schedule")</button>
+        </div>
+    </form>
+    <span class="nv-focus-guard" tabindex="0" @onfocus="FocusFirstAsync"></span>
+</section>
+
+@code {
+    internal const int PreviewCount = 5;
+
+    private readonly Dictionary<PresetKind, PresetValues> _values = SchedulePresets.All.ToDictionary(k => k, _ => new PresetValues());
+    private readonly CancellationTokenSource _disposed = new();
+    private PresetKind? _selected;
+    private bool _cronTab;
+    private string _cron = "";
+    private string _zone = "UTC";
+    private IReadOnlyList<(string Id, string Offset)> _zones = [];
+    private SchedulePreview? _preview;
+    private DashboardFormat? _previewFormat;
+    private int _previewVersion;
+    private string? _cronError;
+    private string? _zoneError;
+    private string? _optionError;
+    private string? _formError;
+    private bool _busy;
+    private ElementReference _closeButton;
+    private ElementReference _saveButton;
+    private ElementReference _simpleTab;
+    private ElementReference _cronTabButton;
+    private ElementReference _cronInput;
+    private ElementReference _zoneInput;
+    private ElementReference? _focusNext;
+
+    /// <summary>The recurring job whose schedule is edited.</summary>
+    [Parameter, EditorRequired]
+    public JobSummary Job { get; set; } = default!;
+
+    /// <summary>The page's current time, for relative times in the preview.</summary>
+    [Parameter]
+    public DateTimeOffset Now { get; set; }
+
+    /// <summary>
+    /// Called when the panel should close: with a message for the page after a save or reset,
+    /// <see langword="null"/> after Cancel, Close, or Escape.
+    /// </summary>
+    [Parameter]
+    public EventCallback<string?> OnClose { get; set; }
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        Dialogs.Set(true);
+        JobSchedule current = Job.Schedule ?? throw new InvalidOperationException($"Job '{Job.Definition.Name}' has no schedule to edit.");
+        _cron = current.Cron;
+        _zone = current.TimeZoneId ?? "UTC";
+
+        if (SchedulePresets.Match(_cron) is { } match)
+        {
+            _selected = match.Kind;
+            foreach (PresetKind kind in SchedulePresets.All)
+            {
+                _values[kind] = _values[kind] with { Time = match.Values.Time };
+            }
+
+            _values[match.Kind] = match.Values;
+        }
+        else
+        {
+            _cronTab = true; // not a preset: show the expression as it is
+        }
+
+        IReadOnlyList<string> ids = await Client.GetTimeZoneIdsAsync(_disposed.Token);
+        _zones = [.. ids.Append(_zone).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal).Select(id => (id, OffsetLabel(id)))];
+        await PreviewAsync();
+    }
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await FocusAsync(_cronTab ? _cronTabButton : _simpleTab); // focus moves into the dialog, on the active tab
+        }
+        else if (_focusNext is { } next)
+        {
+            _focusNext = null;
+            await FocusAsync(next);
+        }
+    }
+
+    private string ZoneNote
+    {
+        get
+        {
+            if (!TimeZoneInfo.TryFindSystemTimeZoneById(_zone.Trim(), out TimeZoneInfo? zone))
+            {
+                return "An IANA time zone, such as Europe/Stockholm or UTC.";
+            }
+
+            return zone.SupportsDaylightSavingTime
+                ? "Follows daylight saving time: a run in the hour the clocks skip happens as they jump forward (02:30 runs at 03:00), and a daily run in the hour they repeat runs once."
+                : $"{_zone.Trim()} has no daylight saving time.";
+        }
+    }
+
+    private static string? Invalid(string? error) => error is null ? null : "true";
+
+    private string OffsetLabel(string zoneId)
+    {
+        if (!TimeZoneInfo.TryFindSystemTimeZoneById(zoneId, out TimeZoneInfo? zone))
+        {
+            return zoneId;
+        }
+
+        TimeSpan offset = zone.GetUtcOffset(Now);
+        return offset == TimeSpan.Zero ? "UTC" : $"UTC{(offset < TimeSpan.Zero ? "-" : "+")}{offset:hh\\:mm}";
+    }
+
+    private void SelectTab(bool cron)
+    {
+        if (cron != _cronTab)
+        {
+            _cronTab = cron;
+            _optionError = null;
+            if (!cron)
+            {
+                // Back to Simple: select the preset the expression matches, if any.
+                if (SchedulePresets.Match(_cron) is { } match)
+                {
+                    _selected = match.Kind;
+                    _values[match.Kind] = match.Values;
+                }
+                else
+                {
+                    _selected = null;
+                }
+            }
+        }
+    }
+
+    private void OnTabKey(KeyboardEventArgs e)
+    {
+        bool? cron = e.Key switch
+        {
+            "ArrowLeft" or "ArrowRight" => !_cronTab,
+            "Home" => false,
+            "End" => true,
+            _ => null,
+        };
+
+        if (cron is { } next)
+        {
+            SelectTab(next);
+            _focusNext = next ? _cronTabButton : _simpleTab;
+        }
+    }
+
+    private async Task OnKeyDownAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await CancelAsync();
+        }
+    }
+
+    private Task PickAsync(PresetKind kind)
+    {
+        _selected = kind;
+        _optionError = null;
+        return ApplyPresetAsync();
+    }
+
+    private Task SetIntervalAsync(object? value) =>
+        int.TryParse(value?.ToString(), out int minutes) && SchedulePresets.Intervals.Contains(minutes)
+            ? UpdateAsync(PresetKind.Minutes, _values[PresetKind.Minutes] with { IntervalMinutes = minutes })
+            : Task.CompletedTask;
+
+    private Task SetMinuteAsync(object? value)
+    {
+        if (!int.TryParse(value?.ToString(), out int minute) || minute is < 0 or > 59)
+        {
+            _optionError = "Enter a minute from 0 to 59.";
+            return Task.CompletedTask;
+        }
+
+        return UpdateAsync(PresetKind.Hourly, _values[PresetKind.Hourly] with { MinuteOfHour = minute });
+    }
+
+    private Task SetTimeAsync(object? value)
+    {
+        if (!TimeOnly.TryParse(value?.ToString(), System.Globalization.CultureInfo.InvariantCulture, out TimeOnly time))
+        {
+            _optionError = "Enter a time, such as 06:00.";
+            return Task.CompletedTask;
+        }
+
+        PresetKind kind = _selected ?? PresetKind.Daily;
+        return UpdateAsync(kind, _values[kind] with { Time = new TimeOnly(time.Hour, time.Minute) });
+    }
+
+    private Task SetDayAsync(object? value) =>
+        Enum.TryParse(value?.ToString(), out DayOfWeek day)
+            ? UpdateAsync(PresetKind.Weekly, _values[PresetKind.Weekly] with { Day = day })
+            : Task.CompletedTask;
+
+    private Task UpdateAsync(PresetKind kind, PresetValues values)
+    {
+        _values[kind] = values;
+        _selected = kind;
+        _optionError = null;
+        return ApplyPresetAsync();
+    }
+
+    private Task ApplyPresetAsync()
+    {
+        if (_selected is not { } kind)
+        {
+            return Task.CompletedTask;
+        }
+
+        _cron = SchedulePresets.Cron(kind, _values[kind]);
+        return PreviewAsync();
+    }
+
+    private Task CronInputAsync(ChangeEventArgs e)
+    {
+        _cron = e.Value?.ToString() ?? "";
+        return PreviewAsync();
+    }
+
+    private Task ZoneInputAsync(ChangeEventArgs e)
+    {
+        _zone = e.Value?.ToString() ?? "";
+
+        // While typing, update the preview once the text is a zone; say it's unknown only on change.
+        return TimeZoneInfo.TryFindSystemTimeZoneById(_zone.Trim(), out _) ? PreviewAsync() : Task.CompletedTask;
+    }
+
+    private Task ZoneChangedAsync(ChangeEventArgs e)
+    {
+        _zone = e.Value?.ToString() ?? "";
+        return PreviewAsync();
+    }
+
+    private static string Normalize(string cron) => string.Join(' ', cron.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>Validates and previews the schedule; a slower, older preview never overwrites a newer one.</summary>
+    private async Task PreviewAsync()
+    {
+        int version = ++_previewVersion;
+        string zone = _zone.Trim();
+        if (zone.Length == 0)
+        {
+            _zoneError = "Enter a time zone, such as UTC.";
+            _preview = null;
+            return;
+        }
+
+        SchedulePreview preview = await Client.PreviewScheduleAsync(Normalize(_cron), zone, PreviewCount, _disposed.Token);
+        if (version != _previewVersion)
+        {
+            return;
+        }
+
+        _preview = preview;
+        _cronError = preview.Status == ScheduleStatus.InvalidCron ? preview.Message : null;
+        _zoneError = preview.Status == ScheduleStatus.UnknownTimeZone ? preview.Message : null;
+        _previewFormat = preview.IsValid && TimeZoneInfo.TryFindSystemTimeZoneById(zone, out TimeZoneInfo? timeZone) ? new DashboardFormat(timeZone) : null;
+        if (preview.Status == ScheduleStatus.InvalidCron && !_cronTab)
+        {
+            _cronTab = true; // the error belongs to the expression's input
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        string cron = Normalize(_cron);
+        string zone = _zone.Trim();
+        _formError = null;
+        await PreviewAsync(); // validate what is in the inputs now, such as a zone still being typed
+        if (_cronError is not null || _zoneError is not null)
+        {
+            _focusNext = _cronError is not null ? _cronInput : _zoneInput; // the error is already shown next to its input
+            return;
+        }
+
+        if (Same(cron, zone, Job.Schedule))
+        {
+            await OnClose.InvokeAsync(null); // nothing changed
+            return;
+        }
+
+        bool backToCode = Same(cron, zone, Job.ConfiguredSchedule);
+        _busy = true;
+        ScheduleChangeResult result;
+        try
+        {
+            result = backToCode
+                ? await Client.ResetScheduleAsync(Job.Definition.Name, _disposed.Token)
+                : await Client.SetScheduleAsync(Job.Definition.Name, cron, zone, _disposed.Token);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        switch (result.Status)
+        {
+            case ScheduleStatus.Ok:
+                await OnClose.InvokeAsync(backToCode
+                    ? "Schedule saved. It matches the code schedule, so the job is no longer edited."
+                    : "Schedule saved. It takes effect from the next occurrence.");
+                break;
+            case ScheduleStatus.InvalidCron:
+                _cronError = result.Message;
+                _cronTab = true;
+                _focusNext = _cronInput;
+                break;
+            case ScheduleStatus.UnknownTimeZone:
+                _zoneError = result.Message;
+                _focusNext = _zoneInput;
+                break;
+            default:
+                _formError = result.Message ?? "The schedule couldn't be saved.";
+                break;
+        }
+    }
+
+    private async Task ResetAsync()
+    {
+        _busy = true;
+        ScheduleChangeResult result;
+        try
+        {
+            result = await Client.ResetScheduleAsync(Job.Definition.Name, _disposed.Token);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (result.Succeeded)
+        {
+            await OnClose.InvokeAsync("Schedule reset to the code schedule. It takes effect from the next occurrence.");
+        }
+        else
+        {
+            _formError = result.Message ?? "The schedule couldn't be reset.";
+        }
+    }
+
+    private static bool Same(string cron, string zone, JobSchedule? schedule) =>
+        schedule is not null
+        && string.Equals(cron, Normalize(schedule.Cron), StringComparison.Ordinal)
+        && string.Equals(zone, schedule.TimeZoneId ?? "UTC", StringComparison.OrdinalIgnoreCase);
+
+    private Task CancelAsync() => OnClose.InvokeAsync(null);
+
+    private Task FocusFirstAsync() => FocusAsync(_closeButton);
+
+    private Task FocusLastAsync() => FocusAsync(_saveButton);
+
+    private static async Task FocusAsync(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Microsoft.JSInterop.JSException or TaskCanceledException)
+        {
+            // Prerendering, or the element went away: focus stays where it is.
+        }
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        Dialogs.Set(false);
+        _disposed.Cancel();
+        _disposed.Dispose();
+    }
+}

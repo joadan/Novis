@@ -68,6 +68,17 @@ public sealed class PurgeExpiredSessionsJob(ILogger<PurgeExpiredSessionsJob> log
     }
 }
 
+// A schedule people tend to change: open it on the dashboard and press Edit schedule.
+[RecurringJob("0 0 6 * * 1-5", Name = "send-sales-report", Queue = "mail", TimeZone = "Europe/Stockholm", Description = "Emails yesterday's sales figures")]
+public sealed class SendSalesReportJob(ILogger<SendSalesReportJob> logger) : IJob
+{
+    public async Task ExecuteAsync(JobContext context, CancellationToken cancellationToken)
+    {
+        await Task.Delay(1500, cancellationToken);
+        logger.LogInformation("Sales report sent to {Count} recipients", 12);
+    }
+}
+
 [Job(Name = "rebuild-search-index", Queue = "maintenance", TimeoutSeconds = 300)]
 public sealed class RebuildSearchIndexJob(ILogger<RebuildSearchIndexJob> logger) : IJob
 {
