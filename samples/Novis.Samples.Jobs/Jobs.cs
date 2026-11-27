@@ -1,6 +1,30 @@
-using Novis;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
-namespace Novis.Samples.Dashboard;
+namespace Novis.Samples.Jobs;
+
+/// <summary>Registers the sample jobs and the queues they use.</summary>
+public static class SampleJobs
+{
+    /// <summary>Adds the jobs; for a process with the Worker role.</summary>
+    public static NovisBuilder AddSampleJobs(this NovisBuilder novis)
+    {
+        novis.Services.Configure<NovisWorkerOptions>(o =>
+        {
+            o.Queues.Add("mail");
+            o.Queues.Add("integrations");
+            o.Queues.Add("maintenance");
+        });
+
+        return novis
+            .AddJob<RefreshExchangeRatesJob>()
+            .AddJob<SendDigestEmailsJob>()
+            .AddJob<SyncProductCatalogJob>()
+            .AddJob<PurgeExpiredSessionsJob>()
+            .AddJob<SendSalesReportJob>()
+            .AddJob<RebuildSearchIndexJob>();
+    }
+}
 
 // Sample jobs, kept short so the dashboard has something to show within a minute.
 

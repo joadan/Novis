@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <RootNamespace>Novis.EntityFrameworkCore.Sqlite</RootNamespace>
+    <Description>Novis's EF Core store on SQLite, with its migrations.</Description>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Novis.EntityFrameworkCore\Novis.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+
+</Project>

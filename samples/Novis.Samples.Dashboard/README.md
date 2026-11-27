@@ -21,18 +21,12 @@ Then open <http://localhost:5180/novis>. Within a minute you'll see:
 
 Flip a job's switch to pause it; everything on the page updates without a refresh.
 
-## One process for now
+## One process, or two
 
-The intended setup is two processes sharing one store:
-
-| Process | Roles | Calls |
-|---|---|---|
-| Worker service | `Scheduler \| Worker` | `AddNovis(...)` with the jobs |
-| Admin app | `Dashboard` | `AddNovis(...)` with the same store, `AddNovisDashboard()`, `MapNovisDashboard("/novis")` |
-
-Novis only has an in-memory store so far, and memory can't be shared between processes, so this
-sample runs all roles in one process. Once a shared store exists (the EF Core adapter), the split is
-a matter of configuration: the dashboard reaches workers only through the store.
+This sample runs every role in one process on the in-memory store: the quickest way to look around.
+The production shape is two processes sharing a database, and that is in
+[the two-process sample](../README.md#two-processes-one-database): a worker service with the jobs
+and an admin app with only the dashboard.
 
 ## Access
 

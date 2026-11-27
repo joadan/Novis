@@ -11,6 +11,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # The EF Core tests start SQL Server and PostgreSQL in containers (Testcontainers; the runner
+      # has Docker). Here a provider that can't start fails the build instead of being skipped.
+      NOVIS_TEST_REQUIRE_DATABASES: "1"
     steps:
       - uses: actions/checkout@v4
 
@@ -19,6 +23,12 @@ jobs:
           dotnet-version: |
             10.0.x
             11.0.x
+
+      - name: Pull database images
+        run: |
+          docker pull mcr.microsoft.com/mssql/server:2022-latest &
+          docker pull postgres:17-alpine &
+          wait
 
       - name: Restore
         run: dotnet restore

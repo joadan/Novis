@@ -691,3 +691,182 @@ and net11.0.
 - Cancel, Escape, the focus guards, and focus returning to the opener.
 - No editor for jobs without a schedule.
 - Preset matching and building.
+
+## EF Core store (branch `ef-core-store`)
+
+`IJobStore`, `IJobEventStore` and `IJobHistoryStore` on Entity Framework Core 10, for SQL Server,
+PostgreSQL and SQLite, so a worker service and an admin app (Dashboard role only) run as separate
+processes against one database.
+
+**Packages.** Design.md lists one package, `Novis.EntityFrameworkCore`. There are four:
+
+| Package | Contents | Depends on |
+|---|---|---|
+| `Novis.EntityFrameworkCore` | The stores, the model, `MigrateNovisDatabaseAsync`, `GetNovisMigrationScript` | EF Core Relational |
+| `Novis.EntityFrameworkCore.SqlServer` | `UseSqlServerStore`, migrations, claim SQL | EF Core SQL Server |
+| `Novis.EntityFrameworkCore.PostgreSql` | `UsePostgreSqlStore`, migrations, claim SQL | Npgsql EF Core |
+| `Novis.EntityFrameworkCore.Sqlite` | `UseSqliteStore`, migrations | EF Core SQLite |
+
+EF Core migrations are provider-specific, and their model snapshots call the provider's own APIs,
+so each provider's migrations must live in an assembly that references that provider. One package
+would force SqlClient, Npgsql and native SQLite on every host. The provider packages see the core
+package's internals (`InternalsVisibleTo`), so the model and the context stay internal; ship the
+four with matching versions. `tools/Novis.EntityFrameworkCore.Design` is the `dotnet ef` startup
+project, and `dotnet-ef` is a local tool (`dotnet-tools.json`). How to add a migration is in
+[the package README](../src/Novis.EntityFrameworkCore/README.md).
+
+**Decisions:**
+1. **Novis's own `DbContext`, not the host's model.** Tables in schema `novis` (prefix `Novis` on
+   SQLite), its own migrations and its own history table `novis.__NovisMigrationsHistory`. A
+   `modelBuilder.AddNovis()` for the host's context was not built: Novis needs its own short
+   transactions and raw SQL for claiming, and it would tie Novis upgrades to the host's migrations
+   (every Novis update would need a host migration). It can be added later without changing the
+   tables.
+2. **Schema creation and upgrades: shipped migrations, per provider.** Three ways to apply them:
+   `MigrateNovisDatabaseAsync()` at deployment (recommended), `MigrateOnStartup = true` (runs before
+   Novis's own hosted services; the sample uses it), or `GetNovisMigrationScript()` for a DBA (an
+   idempotent script on SQL Server and PostgreSQL; EF Core can't write idempotent scripts for
+   SQLite). EF Core takes a migration lock, so processes starting together are safe (tested with
+   three hosts on SQLite). `EnsureCreated` isn't offered: it can't upgrade. Tests create their
+   databases through the migrations, and a test fails while the model and the migrations differ.
+3. **Tables.** `Jobs` holds a job's definition and state in one row (the override's three columns
+   included), so the compare-and-swap and the overlap check lock one row. Then `Runs`, `Events`,
+   `RunOutput`, `History`, `Servers`, and `Counters` (the event log's last position).
+   - Instants are stored in UTC as the provider's date-time type (`datetime2`,
+     `timestamp with time zone`, text on SQLite), so they compare and sort in the database on all
+     three. PostgreSQL keeps microseconds, not .NET's 100 ns ticks.
+   - Durations are stored as ticks: SQL Server's `time` stops at 24 hours.
+   - Names compare ordinally, as in the in-memory store: a binary collation on SQL Server
+     (`Latin1_General_100_BIN2`), `"C"` on PostgreSQL, and an ordinal comparer in EF Core's change
+     tracker (its SQL Server provider compares string keys case-insensitively).
+   - `History` has an identity `Id` that orders ties in paging; the continuation token is
+     `completedAt.id`.
+4. **Atomicity.** Every method is one transaction, and conditions are conditions of `UPDATE`s,
+   not read-then-write:
+   - `TryAdvanceAsync`: one `UPDATE … WHERE Name = @job AND NOT IsPaused AND NextRunAt = @expected`
+     (null-safe). Zero rows is `Conflict`.
+   - No self-overlap: the compare-and-swap (or, for `TryEnqueueAsync`, a no-op `UPDATE`) locks the
+     job's row, so enqueues of one job take turns at the "any active run?" check. A filtered unique
+     index (`UX_Runs_ExclusiveJob`, one `IsExclusive` run per job) backs it up in the database.
+   - Leases: `RenewLeaseAsync`, `CompleteAsync` and `RetryAsync` are `UPDATE`/`DELETE … WHERE Id
+     AND Status = Running AND LeaseId = @lease`; the lease id is the fencing token.
+   - Claiming locks the rows it takes (decision 6), then marks them running with a new lease each.
+   - Events are inserted in the same transaction as the change (decision 5).
+   - Upserts (definitions, servers, history records) that lose an insert race to another process
+     retry the whole write, which then updates. Rows are written in name order, and every write
+     locks job, then runs, then the counter, so Novis's writes don't deadlock each other.
+   - The host's execution strategy (`EnableRetryOnFailure`) wraps every write transaction. As with
+     any EF Core retry, a commit whose acknowledgement is lost can run twice.
+5. **Event positions are taken in commit order, so readers never see a gap.** This was the design
+   note's main risk. A write transaction takes its positions as its last step, by incrementing the
+   `events` row of `Counters`. That row stays locked until the commit, so the next writer gets the
+   next position only after this one's events are visible, and a rollback takes its increment back.
+   The log has no holes, `ReadAfterAsync` is a plain range read on the primary key, and
+   `EventLogReader`'s 2 s hold at a gap only matters where events were purged.
+   - Considered instead: identity positions plus the reader's gap hold (a transaction slower than
+     the hold loses its event for live readers), and reading up to a provider-specific safe point
+     (PostgreSQL's transaction snapshots; SQL Server has no clean equivalent).
+   - Cost: event-writing commits are serialized on one row, for the few milliseconds between the
+     increment and the commit. Measured on SQL Server LocalDB: about 900 state changes a second
+     (300 runs, each enqueued, claimed and completed) with 4 or 16 concurrent writers, against 230
+     with one writer. That's about 25 million runs a day, far beyond what Novis's recurring jobs
+     need. If it ever isn't enough, the counter can become a sequence plus a safe-point reader,
+     without changing the contract.
+   - Tested with real concurrent writers in the contract suite
+     (`A_reader_following_concurrent_writers_never_sees_a_gap`, 12 writers): the reader must never
+     see a position skip, and must see every event exactly once.
+6. **Provider-specific SQL only for claiming.**
+   - PostgreSQL: `SELECT … FOR UPDATE SKIP LOCKED LIMIT n`.
+   - SQL Server: two steps. `UPDLOCK` holds update locks on every row a statement reads, not just
+     on the rows it returns. One locking query kept other jobs' runs it had scanned past locked until
+     the claim committed, so other workers skipped them (the gap test caught this). Instead, find
+     candidates with `READCOMMITTEDLOCK, READPAST` (short shared locks, skipping rows others hold;
+     works with read committed snapshot on, as on Azure SQL). Then lock those by primary key with
+     `UPDLOCK, READPAST` and keep the ones still pending.
+   - SQLite: plain LINQ. SQLite has one writer at a time and EF Core starts transactions with
+     `BEGIN IMMEDIATE`, so a write transaction runs alone. Migrating switches the file to WAL so
+     readers in other processes don't block.
+   - Otherwise the providers differ only in the filtered index's filter and the name collation.
+7. **Housekeeping.** The scheduler's existing purges (history, events, output) work unchanged. The
+   EF stores delete in batches of 1,000 by key, so a large purge doesn't hold big locks or grow the
+   transaction log in one statement. The `Counters` row keeps the last position, so positions are
+   never reused, even when every event is purged.
+8. **Trimming and AOT.** EF Core isn't AOT-safe, so the four EF packages set
+   `IsAotCompatible=false`, and the `Use…Store` methods carry `RequiresUnreferencedCode` and
+   `RequiresDynamicCode`. `Novis` itself doesn't reference EF Core and stays AOT-compatible.
+9. **Logging.** Novis's context logs nothing unless `ConfigureDbContext` sets a logger factory,
+   because its pollers query every second.
+
+**Indexes and plans.** Measured on SQL Server LocalDB with 500 jobs, 20,000 active runs, 200,000
+events, 200,000 output lines and 200,000 history records (average of ten calls):
+
+| Query | Index used | Time |
+|---|---|---|
+| Due jobs (scheduler poll, 500 names) | Seek `IX_Jobs_NextRunAt` | 17 ms |
+| Claim: both steps and the commit (worker poll) | Seek `IX_Runs_JobName`, then the primary key | 15 ms |
+| Expired leases | Seek `IX_Runs_Lease` | 2 ms |
+| Events after N (event poll) | Seek on the primary key | 4 ms |
+| Output of a run | Seek `IX_RunOutput_Run` | 2 ms |
+| History page: one job / all | Seek `IX_History_Job` / ordered scan of `IX_History_Completed` | 2 ms |
+| Latest record per job (overview) | Distinct scan of `IX_History_Job`, then a top-1 seek per job | 61 ms |
+
+EF Core first translated "latest record per job" into numbering every history row by job, which
+read and sorted the whole table (580 ms). It now asks for each job's newest id with a top-1
+subquery. What's left is the distinct scan of the job names in history. Passing the job names in
+(`GetLatestAsync(jobNames)`) would make it one seek per job, but that changes the contract.
+
+SQLite is a single writer and syncs fully on every commit: about 220 state changes a second,
+whatever the number of writers.
+
+**Tests.** The in-memory store's tests became contract suites in `tests/Novis.Storage.Contracts`
+(`JobStoreContract`, `JobEventStoreContract`, `JobHistoryStoreContract`). Every store derives them:
+the in-memory store in `Novis.Tests`, and SQLite, SQL Server and PostgreSQL in
+`Novis.EntityFrameworkCore.Tests`. Each test class gets its own database, created through the
+migrations.
+- **New contract tests:**
+  - concurrent upserts, enqueues and history records;
+  - the gap test (decision 5);
+  - overlap following a changed definition;
+  - round trips of every field;
+  - schedule overrides;
+  - paging through equal timestamps;
+  - a failed change writing no event;
+  - the order and limit of due jobs and of expired leases.
+- **Two contract tests were relaxed** to what the contract promises, not what the in-memory store
+  happens to do. Concurrent claimers now claim until the queue is empty, since one round needn't
+  take everything. Output sequences only have to increase, not be 1, 2, 3.
+- **`TwoProcessTests`** (each provider) runs a worker host and an admin host; only the worker has
+  the jobs.
+  - The admin sees the published jobs.
+  - It triggers a run and sees it finish through its own event bus.
+  - It cancels a running job, which the worker hears through the event log alone (lease renewal set
+    to a minute).
+  - It sees a scheduled run, and its view of the log has no holes.
+- **`MigrationTests`:** the migrations match the model, re-migrating changes nothing, the script
+  works, and three hosts can migrate one new SQLite file at once.
+- **SQL Server and PostgreSQL** run in Docker through Testcontainers. Set `NOVIS_TEST_SQLSERVER` or
+  `NOVIS_TEST_POSTGRESQL` to a server connection string to use another server (LocalDB works for
+  SQL Server). Without Docker or those variables, the tests are skipped with a message saying so. CI
+  sets `NOVIS_TEST_REQUIRE_DATABASES=1`, which turns a skip into a failure, and pulls both images
+  first.
+- **Counts:** 382 test runs per framework, 764 in all. Locally, SQL Server ran on LocalDB;
+  PostgreSQL ran only in CI, since this machine has no Docker.
+
+**Sample.** `samples/run-two-process.ps1` runs two apps on one SQLite file, with one command and
+nothing to install:
+- `Novis.Samples.Worker`: a worker service with `Scheduler | Worker` and the jobs;
+- `Novis.Samples.Admin`: a web app with `Dashboard` only and no job assembly.
+
+The jobs moved to `Novis.Samples.Jobs`, shared with the one-process dashboard sample, which is
+otherwise unchanged. See [samples/README.md](../samples/README.md).
+
+**Not yet:**
+- `GetLatestAsync(jobNames)` (above).
+- `UsePostgreSqlStore(NpgsqlDataSource)` and `UseSqlServerStore(DbConnection)` overloads, for hosts
+  that build their own connections (for example with Entra ID tokens).
+- `PRAGMA synchronous=NORMAL` for SQLite in WAL mode would raise its throughput a lot, at the cost
+  of losing the last commits on a power loss.
+- On SQL Server, an index covering the claim's filter (`Status, DueAt, EnqueuedAt` including
+  `Queue, JobName`) would let workers claim from a backlog of thousands of runs without reading
+  them all.
+- A `modelBuilder.AddNovis()` for hosts that want Novis's tables in their own context (decision 1).

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The startup project for `dotnet ef` when creating Novis's migrations; see
+    src/Novis.EntityFrameworkCore/README.md. Never packed or referenced by shipping code.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Novis.EntityFrameworkCore.PostgreSql\Novis.EntityFrameworkCore.PostgreSql.csproj" />
+    <ProjectReference Include="..\..\src\Novis.EntityFrameworkCore.Sqlite\Novis.EntityFrameworkCore.Sqlite.csproj" />
+    <ProjectReference Include="..\..\src\Novis.EntityFrameworkCore.SqlServer\Novis.EntityFrameworkCore.SqlServer.csproj" />
+  </ItemGroup>
+
+</Project>

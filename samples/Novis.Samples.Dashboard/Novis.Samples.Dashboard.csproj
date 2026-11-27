@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Novis\Novis.csproj" />
     <ProjectReference Include="..\..\src\Novis.Dashboard\Novis.Dashboard.csproj" />
+    <ProjectReference Include="..\Novis.Samples.Jobs\Novis.Samples.Jobs.csproj" />
   </ItemGroup>
 
 </Project>
