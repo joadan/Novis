@@ -239,8 +239,8 @@ public sealed class InMemoryJobStoreTests
         Guid wrong = Guid.NewGuid();
 
         Assert.Equal(LeaseStatus.Lost, await _store.RenewLeaseAsync(run.Id, wrong, Now, Ct));
-        Assert.False(await _store.CompleteAsync(run.Id, wrong, Ct));
-        Assert.False(await _store.RetryAsync(run.Id, wrong, Now, Ct));
+        Assert.False(await _store.CompleteAsync(run.Id, wrong, JobRunOutcome.Succeeded, Ct));
+        Assert.False(await _store.RetryAsync(run.Id, wrong, Now, JobRunOutcome.Failed, Ct));
         Assert.Equal(LeaseStatus.Lost, await _store.RenewLeaseAsync(Guid.NewGuid(), wrong, Now, Ct));
     }
 
@@ -249,9 +249,9 @@ public sealed class InMemoryJobStoreTests
     {
         JobRun run = await EnqueueAndClaimAsync();
 
-        Assert.True(await _store.CompleteAsync(run.Id, run.LeaseId!.Value, Ct));
+        Assert.True(await _store.CompleteAsync(run.Id, run.LeaseId!.Value, JobRunOutcome.Succeeded, Ct));
         Assert.Empty(await _store.GetActiveRunsAsync(null, Ct));
-        Assert.False(await _store.CompleteAsync(run.Id, run.LeaseId.Value, Ct));
+        Assert.False(await _store.CompleteAsync(run.Id, run.LeaseId.Value, JobRunOutcome.Succeeded, Ct));
     }
 
     [Fact]
@@ -259,7 +259,7 @@ public sealed class InMemoryJobStoreTests
     {
         JobRun run = await EnqueueAndClaimAsync();
 
-        Assert.True(await _store.RetryAsync(run.Id, run.LeaseId!.Value, Now.AddMinutes(1), Ct));
+        Assert.True(await _store.RetryAsync(run.Id, run.LeaseId!.Value, Now.AddMinutes(1), JobRunOutcome.Failed, Ct));
 
         JobRun pending = Assert.Single(await _store.GetActiveRunsAsync(null, Ct));
         Assert.Equal(JobRunStatus.Pending, pending.Status);
@@ -283,7 +283,7 @@ public sealed class InMemoryJobStoreTests
         JobRun expired = Assert.Single(await _store.GetExpiredLeasesAsync(Now + Lease, 10, Ct));
         Assert.Equal(run.LeaseId, expired.LeaseId);
 
-        Assert.True(await _store.RetryAsync(expired.Id, expired.LeaseId!.Value, Now + Lease, Ct));
+        Assert.True(await _store.RetryAsync(expired.Id, expired.LeaseId!.Value, Now + Lease, JobRunOutcome.Abandoned, Ct));
         Assert.Equal(LeaseStatus.Lost, await _store.RenewLeaseAsync(run.Id, run.LeaseId!.Value, Now, Ct));
         Assert.Empty(await _store.GetExpiredLeasesAsync(Now.AddHours(1), 10, Ct));
     }

@@ -3,15 +3,32 @@ namespace Novis.Storage.InMemory;
 /// <summary>
 /// An <see cref="IJobStore"/> that keeps everything in process memory. Suitable for development,
 /// tests, and single-process hosts where losing state on restart is acceptable. All operations take
-/// one lock, which makes every method atomic.
+/// one lock, which makes every method atomic, including the event it appends to <see cref="Events"/>.
 /// </summary>
 public sealed class InMemoryJobStore : IJobStore
 {
     private readonly Lock _lock = new();
+    private readonly TimeProvider _time;
     private readonly Dictionary<string, JobDefinition> _definitions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, JobState> _states = new(StringComparer.Ordinal);
     private readonly Dictionary<Guid, JobRun> _runs = [];
     private readonly Dictionary<string, JobServer> _servers = new(StringComparer.Ordinal);
+
+    /// <summary>Creates a store that timestamps events with the system clock.</summary>
+    public InMemoryJobStore()
+        : this(TimeProvider.System)
+    {
+    }
+
+    /// <summary>Creates a store that timestamps events with <paramref name="timeProvider"/>.</summary>
+    public InMemoryJobStore(TimeProvider timeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        _time = timeProvider;
+    }
+
+    /// <summary>The event log and run output belonging to this store.</summary>
+    public InMemoryJobEventStore Events { get; } = new();
 
     // ---- Definitions ----------------------------------------------------------------------
 
@@ -23,6 +40,7 @@ public sealed class InMemoryJobStore : IJobStore
 
         lock (_lock)
         {
+            bool changed = false;
             foreach (JobDefinition definition in definitions)
             {
                 ArgumentNullException.ThrowIfNull(definition, nameof(definitions));
@@ -34,13 +52,21 @@ public sealed class InMemoryJobStore : IJobStore
                     {
                         _states[definition.Name] = _states[definition.Name] with { NextRunAt = null };
                     }
+
+                    changed |= existing != definition;
                 }
                 else
                 {
                     _states[definition.Name] = new JobState { JobName = definition.Name };
+                    changed = true;
                 }
 
                 _definitions[definition.Name] = definition;
+            }
+
+            if (changed)
+            {
+                Emit(JobEventKind.DefinitionsChanged);
             }
         }
 
@@ -78,6 +104,7 @@ public sealed class InMemoryJobStore : IJobStore
                 _runs.Remove(run.Id);
             }
 
+            Emit(JobEventKind.JobRemoved, jobName);
             return Task.FromResult(true);
         }
     }
@@ -179,13 +206,18 @@ public sealed class InMemoryJobStore : IJobStore
                 return Task.FromResult(false);
             }
 
-            bool resuming = state.IsPaused && !paused;
+            if (state.IsPaused == paused)
+            {
+                return Task.FromResult(true);
+            }
+
             _states[jobName] = state with
             {
                 IsPaused = paused,
-                NextRunAt = resuming ? null : state.NextRunAt,
+                NextRunAt = paused ? state.NextRunAt : null,
             };
 
+            Emit(paused ? JobEventKind.JobPaused : JobEventKind.JobResumed, jobName);
             return Task.FromResult(true);
         }
     }
@@ -250,6 +282,7 @@ public sealed class InMemoryJobStore : IJobStore
                 };
                 _runs[run.Id] = running;
                 claimed.Add(running);
+                Emit(JobEventKind.RunStarted, run: running, workerId: request.WorkerId);
             }
 
             return Task.FromResult<IReadOnlyList<JobRun>>(claimed);
@@ -278,24 +311,25 @@ public sealed class InMemoryJobStore : IJobStore
     }
 
     /// <inheritdoc />
-    public Task<bool> CompleteAsync(Guid runId, Guid leaseId, CancellationToken cancellationToken)
+    public Task<bool> CompleteAsync(Guid runId, Guid leaseId, JobRunOutcome outcome, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         lock (_lock)
         {
-            if (!TryGetLeased(runId, leaseId, out _))
+            if (!TryGetLeased(runId, leaseId, out JobRun? run))
             {
                 return Task.FromResult(false);
             }
 
             _runs.Remove(runId);
+            Emit(JobEventKind.RunCompleted, run: run, outcome: outcome);
             return Task.FromResult(true);
         }
     }
 
     /// <inheritdoc />
-    public Task<bool> RetryAsync(Guid runId, Guid leaseId, DateTimeOffset dueAt, CancellationToken cancellationToken)
+    public Task<bool> RetryAsync(Guid runId, Guid leaseId, DateTimeOffset dueAt, JobRunOutcome outcome, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -307,6 +341,7 @@ public sealed class InMemoryJobStore : IJobStore
             }
 
             _runs[runId] = AsPending(run) with { Attempt = run.Attempt + 1, DueAt = dueAt };
+            Emit(JobEventKind.RunRetrying, run: run, outcome: outcome); // Attempt: the one that ended
             return Task.FromResult(true);
         }
     }
@@ -339,7 +374,12 @@ public sealed class InMemoryJobStore : IJobStore
                 return Task.FromResult(false);
             }
 
-            _runs[runId] = run with { CancellationRequested = true };
+            if (!run.CancellationRequested)
+            {
+                _runs[runId] = run with { CancellationRequested = true };
+                Emit(JobEventKind.RunCancellationRequested, run: run);
+            }
+
             return Task.FromResult(true);
         }
     }
@@ -372,7 +412,12 @@ public sealed class InMemoryJobStore : IJobStore
 
         lock (_lock)
         {
+            bool isNew = !_servers.ContainsKey(server.Id);
             _servers[server.Id] = copy;
+            if (isNew)
+            {
+                Emit(JobEventKind.ServersChanged);
+            }
         }
 
         return Task.CompletedTask;
@@ -386,7 +431,10 @@ public sealed class InMemoryJobStore : IJobStore
 
         lock (_lock)
         {
-            _servers.Remove(serverId);
+            if (_servers.Remove(serverId))
+            {
+                Emit(JobEventKind.ServersChanged);
+            }
         }
 
         return Task.CompletedTask;
@@ -417,11 +465,34 @@ public sealed class InMemoryJobStore : IJobStore
                 _servers.Remove(id);
             }
 
+            if (stale.Count > 0)
+            {
+                Emit(JobEventKind.ServersChanged);
+            }
+
             return Task.FromResult(stale.Count);
         }
     }
 
     // ---- Helpers (call under _lock) -------------------------------------------------------
+
+    private void Emit(
+        JobEventKind kind,
+        string? jobName = null,
+        JobRun? run = null,
+        string? workerId = null,
+        JobRunOutcome? outcome = null) =>
+        Events.Append(new JobEvent
+        {
+            Position = 0, // assigned by the log
+            Kind = kind,
+            Timestamp = _time.GetUtcNow(),
+            JobName = jobName ?? run?.JobName,
+            RunId = run?.Id,
+            Attempt = run?.Attempt,
+            WorkerId = workerId,
+            Outcome = outcome,
+        });
 
     private bool IsBlockedByOverlap(string jobName) =>
         _definitions.TryGetValue(jobName, out JobDefinition? definition)
@@ -430,10 +501,13 @@ public sealed class InMemoryJobStore : IJobStore
 
     private void AddRun(JobRun run)
     {
-        if (!_runs.TryAdd(run.Id, AsPending(run)))
+        JobRun pending = AsPending(run);
+        if (!_runs.TryAdd(run.Id, pending))
         {
             throw new InvalidOperationException($"A run with id {run.Id} already exists.");
         }
+
+        Emit(JobEventKind.RunEnqueued, run: pending);
     }
 
     private bool TryGetLeased(Guid runId, Guid leaseId, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out JobRun? run) =>

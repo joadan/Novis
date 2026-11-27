@@ -16,6 +16,7 @@ internal sealed partial class JobScheduler
 
     private readonly IJobStore _store;
     private readonly IJobHistoryStore _history;
+    private readonly IJobEventStore _events;
     private readonly NovisSchedulerOptions _options;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
@@ -26,12 +27,14 @@ internal sealed partial class JobScheduler
     public JobScheduler(
         IJobStore store,
         IJobHistoryStore history,
+        IJobEventStore events,
         IOptions<NovisSchedulerOptions> options,
         TimeProvider time,
         ILogger<JobScheduler> logger)
     {
         _store = store;
         _history = history;
+        _events = events;
         _options = options.Value;
         _time = time;
         _logger = logger;
@@ -242,8 +245,8 @@ internal sealed partial class JobScheduler
 
             Guid leaseId = run.LeaseId!.Value;
             bool recovered = retry
-                ? await _store.RetryAsync(run.Id, leaseId, now + RetryBackoff.GetDelay(definition!.Retry, run.Attempt), cancellationToken).ConfigureAwait(false)
-                : await _store.CompleteAsync(run.Id, leaseId, cancellationToken).ConfigureAwait(false);
+                ? await _store.RetryAsync(run.Id, leaseId, now + RetryBackoff.GetDelay(definition!.Retry, run.Attempt), JobRunOutcome.Abandoned, cancellationToken).ConfigureAwait(false)
+                : await _store.CompleteAsync(run.Id, leaseId, JobRunOutcome.Abandoned, cancellationToken).ConfigureAwait(false);
 
             if (recovered)
             {
@@ -279,6 +282,14 @@ internal sealed partial class JobScheduler
                 LogHistoryPurged(_logger, records, retention);
             }
         }
+
+        (int events, int output) = await _events
+            .PurgeAsync(now - _options.EventRetention, now - _options.OutputRetention, cancellationToken)
+            .ConfigureAwait(false);
+        if (events + output > 0)
+        {
+            LogEventsPurged(_logger, events, output);
+        }
     }
 
     // ---- Helpers --------------------------------------------------------------------------
@@ -298,6 +309,8 @@ internal sealed partial class JobScheduler
         Positive(options.PollInterval, nameof(options.PollInterval));
         Positive(options.ServerTimeout, nameof(options.ServerTimeout));
         Positive(options.HousekeepingInterval, nameof(options.HousekeepingInterval));
+        Positive(options.EventRetention, nameof(options.EventRetention));
+        Positive(options.OutputRetention, nameof(options.OutputRetention));
         if (options.HistoryRetention is { } retention)
         {
             Positive(retention, nameof(options.HistoryRetention));
@@ -345,4 +358,7 @@ internal sealed partial class JobScheduler
 
     [LoggerMessage(1021, LogLevel.Information, "Purged {Count} history records older than {Retention}.")]
     private static partial void LogHistoryPurged(ILogger logger, int count, TimeSpan retention);
+
+    [LoggerMessage(1022, LogLevel.Information, "Purged {Events} events and {Output} output entries past their retention.")]
+    private static partial void LogEventsPurged(ILogger logger, int events, int output);
 }

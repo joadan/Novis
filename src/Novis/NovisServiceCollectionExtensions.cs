@@ -1,7 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
+using Novis.Events;
 using Novis.Execution;
 using Novis.Hosting;
 using Novis.Jobs;
@@ -39,6 +41,16 @@ public static class NovisServiceCollectionExtensions
         services.TryAddSingleton<JobCatalog>();
         services.TryAddSingleton<JobScheduler>();
         services.TryAddSingleton<RunExecutor>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<ILoggerProvider, RunOutputLoggerProvider>());
+
+        if (!services.Any(static d => d.ServiceType == typeof(JobEventBus)))
+        {
+            services.AddSingleton<JobEventBus>();
+            services.AddSingleton<IJobEventBus>(static sp => sp.GetRequiredService<JobEventBus>());
+
+            // The event poller starts first, so subscribers (the worker) find it running.
+            services.AddSingleton<IHostedService>(static sp => sp.GetRequiredService<JobEventBus>());
+        }
 
         // Every role's service is registered; each returns at once when its role is off, so roles
         // can come from configuration.

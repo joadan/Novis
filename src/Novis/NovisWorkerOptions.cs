@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+
 namespace Novis;
 
 /// <summary>Settings for the Worker role.</summary>
@@ -23,4 +25,31 @@ public sealed class NovisWorkerOptions
     /// reaches the job. Must be shorter than <see cref="LeaseDuration"/>. Default 10 seconds.
     /// </summary>
     public TimeSpan LeaseRenewalInterval { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Whether a run's log entries and progress reports are captured as live output for the
+    /// dashboard. Log entries still go to the host's logging either way. Default <see langword="true"/>.
+    /// </summary>
+    public bool CaptureOutput { get; set; } = true;
+
+    /// <summary>The lowest log level captured as run output. Default <see cref="LogLevel.Information"/>.</summary>
+    public LogLevel OutputMinimumLevel { get; set; } = LogLevel.Information;
+
+    /// <summary>
+    /// How often captured output is written to the store; also how often progress reports are
+    /// written at most (the latest wins). Default 1 second.
+    /// </summary>
+    public TimeSpan OutputFlushInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// The most log lines kept per flush; excess lines are dropped and counted in a marker line.
+    /// Default 100.
+    /// </summary>
+    public int MaxOutputLinesPerFlush { get; set; } = 100;
+
+    /// <summary>
+    /// The most log lines kept per attempt; excess lines are dropped and counted in one marker line
+    /// at the end. Default 1,000.
+    /// </summary>
+    public int MaxOutputLinesPerRun { get; set; } = 1_000;
 }

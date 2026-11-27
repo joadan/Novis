@@ -26,6 +26,15 @@ public sealed class NovisSchedulerOptions
     /// </summary>
     public TimeSpan? HistoryRetention { get; set; } = TimeSpan.FromDays(30);
 
-    /// <summary>How often stale servers and old history are removed. Default 5 minutes.</summary>
+    /// <summary>
+    /// How long state events are kept in the event log. Readers that fall further behind reload
+    /// their view from the store instead of replaying events. Default 1 hour.
+    /// </summary>
+    public TimeSpan EventRetention { get; set; } = TimeSpan.FromHours(1);
+
+    /// <summary>How long runs' live output (log lines, progress) is kept. Default 24 hours.</summary>
+    public TimeSpan OutputRetention { get; set; } = TimeSpan.FromHours(24);
+
+    /// <summary>How often stale servers, old history, old events, and old output are removed. Default 5 minutes.</summary>
     public TimeSpan HousekeepingInterval { get; set; } = TimeSpan.FromMinutes(5);
 }
