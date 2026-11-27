@@ -1,0 +1,25 @@
+@using Microsoft.AspNetCore.Http
+@using Novis.Dashboard.Hosting
+@* The dashboard's own HTML document: it runs as a separate Blazor app under its base path. *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base href="@BaseHref" />
+    <link rel="stylesheet" href="@($"{DashboardAssets.StylesheetPath}?v={DashboardAssets.Version}")" />
+    <title>Novis</title>
+    <HeadOutlet @rendermode="InteractiveServer" />
+</head>
+<body class="nv-body">
+    <Routes @rendermode="InteractiveServer" />
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string BaseHref => $"{HttpContext?.Request.PathBase}/";
+}

@@ -1,8 +1,13 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Novis/Novis.csproj" />
+    <Project Path="src/Novis.Dashboard/Novis.Dashboard.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Novis.Tests/Novis.Tests.csproj" />
+    <Project Path="tests/Novis.Dashboard.Tests/Novis.Dashboard.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Novis.Samples.Dashboard/Novis.Samples.Dashboard.csproj" />
   </Folder>
 </Solution>

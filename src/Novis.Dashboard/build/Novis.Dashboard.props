@@ -1,0 +1,10 @@
+<Project>
+  <!--
+    The dashboard is a Blazor Server app hosted inside your app. Blazor's framework script
+    (_framework/blazor.web.js) is only included in apps the SDK sees as Blazor apps, so the
+    package turns that on for the host.
+  -->
+  <PropertyGroup>
+    <RequiresAspNetWebAssets Condition="'$(RequiresAspNetWebAssets)' == ''">true</RequiresAspNetWebAssets>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,417 @@
+@page "/jobs/{Name}"
+@inherits LivePage
+
+<PageTitle>@Name · Novis</PageTitle>
+
+<main class="nv-main nv-main-tight">
+    <nav class="nv-breadcrumb" aria-label="Breadcrumb"><a href="./#jobs">Jobs</a> <span aria-hidden="true">/</span> @Name</nav>
+
+    @if (LoadError is { } error)
+    {
+        <div class="nv-alert nv-alert-failure" role="alert"><span class="nv-alert-text"><strong>Can't reach the store.</strong> Showing the last data loaded. @error</span></div>
+    }
+
+    @if (_notFound)
+    {
+        <h1 class="nv-h1">@Name</h1>
+        <p class="nv-muted">There's no job with this name. It may have been removed, or no worker has published it yet. <a href="">Back to the overview</a></p>
+    }
+    else if (_model is not { } model)
+    {
+        <h1 class="nv-h1">@Name</h1>
+        <p class="nv-muted">Loading…</p>
+    }
+    else
+    {
+        JobRow row = model.Row;
+        JobDefinition definition = row.Job.Definition;
+
+        <div class="nv-split">
+            <div class="nv-head-block">
+                <div class="nv-title-row">
+                    <h1 class="nv-h1">@Name</h1>
+                    <StatusPill Text="@row.Status" Tone="row.StatusTone" />
+                </div>
+                <span>queue @definition.Queue@(definition.JobType is { } type ? " · " : null)<span class="nv-mono nv-small">@definition.JobType</span></span>
+                @if (definition.Description is { } description)
+                {
+                    <span>@description</span>
+                }
+            </div>
+            <div class="nv-actions">
+                @if (_notice is { } notice)
+                {
+                    <span class="nv-notice" role="status">@notice</span>
+                }
+                <button type="button" class="nv-btn" disabled="@_busy" @onclick="RunNowAsync">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16l13-8z"></path></svg>Run now
+                </button>
+                @if (row.Job.Schedule is not null)
+                {
+                    <button type="button" class="nv-btn" disabled="@_busy" @onclick="() => SetPausedAsync(!row.IsPaused)">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"></path></svg>@(row.IsPaused ? "Resume scheduling" : "Pause scheduling")
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (row.IsPaused)
+        {
+            <div class="nv-alert nv-alert-paused" role="status">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"></path></svg>
+                <span class="nv-alert-text"><strong>Scheduling is paused.</strong> A run in progress finishes; no new runs start on schedule. When you resume, missed occurrences are skipped and the next one runs on time. Run now still works.</span>
+                <button type="button" class="nv-btn nv-btn-paused" disabled="@_busy" @onclick="() => SetPausedAsync(false)">Resume</button>
+            </div>
+        }
+
+        @if (row.Job.IsOrphaned)
+        {
+            <div class="nv-alert nv-alert-paused" role="status">
+                <span class="nv-alert-text"><strong>No worker has this job.</strong> It gets no scheduled runs, and Run now is refused, until a worker that has it starts.</span>
+            </div>
+        }
+
+        <div class="nv-row" style="gap: 20px; align-items: flex-start">
+            <div class="nv-col-wide">
+                @if (row.Running is { } run)
+                {
+                    <section class="nv-card nv-live-card" aria-labelledby="nv-live-h">
+                        <div class="nv-card-pad">
+                            <div class="nv-live-head">
+                                <div class="nv-live-title">
+                                    <span class="nv-pulse" aria-hidden="true"></span>
+                                    <h2 id="nv-live-h" class="nv-h2">Running now</h2>
+                                    <span class="nv-muted nv-small">
+                                        attempt @run.Attempt of @Math.Max(run.Attempt, definition.Retry.MaxAttempts) · @run.WorkerId
+                                        @if (run.StartedAt is { } started)
+                                        {
+                                            <text> · started @Format.Day(started, Now, seconds: true) · @DashboardFormat.Span(Now - started)</text>
+                                        }
+                                    </span>
+                                </div>
+                                <button type="button" class="nv-btn nv-btn-danger nv-btn-small" disabled="@(_busy || run.CancellationRequested)" @onclick="() => CancelAsync(run.Id)">
+                                    @(run.CancellationRequested ? "Cancelling…" : "Cancel run")
+                                </button>
+                            </div>
+                            <ProgressBar Percent="_progress?.Percent" Large="true" Label="@($"Progress of {Name}")" />
+                            @if (_progress?.Message is { } progressMessage)
+                            {
+                                <span style="color: var(--nv-ink-strong)">@progressMessage</span>
+                            }
+                        </div>
+                        <div class="nv-log">
+                            <div class="nv-log-head">
+                                <span>Output</span>
+                                <span class="nv-log-follow">Following</span>
+                            </div>
+                            @* column-reverse keeps the newest line in view without script. *@
+                            <div class="nv-log-body" style="display: flex; flex-direction: column-reverse" tabindex="0" aria-label="Run output" role="log">
+                                <div>
+                                    @if (_lines.Count == 0)
+                                    {
+                                        <div class="nv-log-empty">No output yet.</div>
+                                    }
+                                    @foreach (JobRunOutput line in _lines)
+                                    {
+                                        <div class="nv-log-line" @key="line.Sequence">
+                                            <span class="nv-log-time">@Format.ClockWithMilliseconds(line.Timestamp)</span>
+                                            <span class="nv-log-level nv-log-@Level(line)">@Level(line)</span>
+                                            <span>@line.Message</span>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                }
+                else if (model.Pending is { } pending)
+                {
+                    <section class="nv-card nv-card-pad" aria-label="Queued run">
+                        <div class="nv-live-head">
+                            <span><strong>Queued</strong> <span class="nv-muted">· @(pending.Trigger == JobRunTrigger.Manual ? "Run now" : "scheduled") · waiting for a worker since @DashboardFormat.Relative(pending.EnqueuedAt, Now)</span></span>
+                            <button type="button" class="nv-btn nv-btn-danger nv-btn-small" disabled="@(_busy || pending.CancellationRequested)" @onclick="() => CancelAsync(pending.Id)">
+                                @(pending.CancellationRequested ? "Cancelling…" : "Cancel run")
+                            </button>
+                        </div>
+                    </section>
+                }
+
+                @if (row.StatusTone == Tone.Failure && row.LastFailure is { Error: { } lastError } failure)
+                {
+                    <section class="nv-error-box" aria-label="Last error">
+                        <strong>Last run failed @DashboardFormat.Relative(failure.CompletedAt, Now): @Overview.ShortType(lastError.Type)</strong>
+                        <span>@lastError.Message</span>
+                        @if (lastError.Details is { } details)
+                        {
+                            <pre>@details</pre>
+                        }
+                    </section>
+                }
+
+                <section class="nv-card" aria-labelledby="nv-history-h">
+                    <div class="nv-card-head">
+                        <h2 id="nv-history-h" class="nv-h2">Recent runs</h2>
+                        <span class="nv-muted nv-small">Times in @Format.ZoneName</span>
+                    </div>
+                    <div class="nv-table-wrap">
+                        <table class="nv-table nv-runs-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Started</th>
+                                    <th scope="col">Outcome</th>
+                                    <th scope="col">Duration</th>
+                                    <th scope="col">Attempt</th>
+                                    <th scope="col">Worker</th>
+                                    <th scope="col">Trigger</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (model.History.Count == 0)
+                                {
+                                    <tr><td colspan="6" class="nv-muted">No runs yet.</td></tr>
+                                }
+                                @foreach (JobRunRecord record in model.History.Take(DashboardData.StripLength))
+                                {
+                                    <tr @key="(record.RunId, record.Attempt)">
+                                        <td class="nv-num" style="font-weight: 500">@Format.Day(record.StartedAt ?? record.CompletedAt, Now, seconds: true)</td>
+                                        <td><StatusPill Text="@Outcome(record)" Tone="DashboardData.OutcomeTone(record.Outcome)" Plain="true" /></td>
+                                        <td class="nv-num">@(record.StartedAt is { } s ? DashboardFormat.Span(record.CompletedAt - s) : "—")</td>
+                                        <td>@record.Attempt</td>
+                                        <td class="nv-muted">@(record.WorkerId ?? "—")</td>
+                                        <td class="nv-muted">@(record.Trigger == JobRunTrigger.Manual ? "Run now" : "Schedule")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
+            <aside class="nv-col-side">
+                <section class="nv-card nv-card-pad" aria-labelledby="nv-schedule-h">
+                    <h2 id="nv-schedule-h" class="nv-h2">Schedule</h2>
+                    @if (row.Job.Schedule is { } schedule)
+                    {
+                        <div>
+                            <div class="nv-schedule-text">@CronText.Describe(schedule.Cron)</div>
+                            <div class="nv-mono nv-small nv-muted" style="margin-top: 4px">@schedule.Cron · @(schedule.TimeZoneId ?? "UTC")</div>
+                        </div>
+                        <div class="nv-source">
+                            @if (row.Job.IsScheduleOverridden)
+                            {
+                                <span class="nv-tag">edited</span>
+                                <span>in the dashboard @(row.Job.State.ScheduleOverride is { } o ? DashboardFormat.Relative(o.SetAt, Now) : null); overrides the code schedule</span>
+                            }
+                            else
+                            {
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m16 18 6-6-6-6M8 6l-6 6 6 6"></path></svg>
+                                <span>From code: <span class="nv-mono">[RecurringJob]</span></span>
+                            }
+                        </div>
+                        <div>
+                            <div class="nv-label">Next runs</div>
+                            @if (row.IsPaused)
+                            {
+                                <p class="nv-muted" style="margin: 0">Paused · resumes from the next occurrence.</p>
+                            }
+                            else
+                            {
+                                <ol class="nv-next-list">
+                                    @foreach (DateTimeOffset next in model.NextRuns)
+                                    {
+                                        <li><span>@Format.Day(next, Now, seconds: !schedule.Cron.StartsWith("0 ", StringComparison.Ordinal))</span><span class="nv-muted">@DashboardFormat.Relative(next, Now)</span></li>
+                                    }
+                                </ol>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="nv-muted" style="margin: 0">No schedule: this job runs only when triggered, with Run now.</p>
+                    }
+                </section>
+
+                <section class="nv-card nv-card-pad" aria-labelledby="nv-policies-h">
+                    <h2 id="nv-policies-h" class="nv-h2">Policies</h2>
+                    <dl class="nv-policies">
+                        <div><dt>Overlap</dt><dd>@(definition.Overlap == OverlapPolicy.Skip ? "Skip while running" : "Allowed")</dd></div>
+                        <div><dt>Missed runs</dt><dd>@(definition.Misfire == MisfirePolicy.RunOnce ? "Run once" : "Skip")</dd></div>
+                        <div><dt>Retries</dt><dd>@Retries(definition.Retry)</dd></div>
+                        <div><dt>Timeout</dt><dd>@(definition.Timeout is { } timeout ? DashboardFormat.Span(timeout) : "None")</dd></div>
+                    </dl>
+                </section>
+
+                @if (Durations is { Count: > 0 } durations)
+                {
+                    <section class="nv-card nv-card-pad" aria-labelledby="nv-durations-h">
+                        <h2 id="nv-durations-h" class="nv-h2">Duration, last @durations.Count runs</h2>
+                        <div class="nv-durations" role="img" aria-label="@DurationsLabel(durations)">
+                            @foreach ((TimeSpan duration, bool failed) in durations)
+                            {
+                                <span class="@(failed ? "nv-dur-failure" : null)" style="height: @(Height(duration, durations))%"></span>
+                            }
+                        </div>
+                        <div class="nv-split nv-muted nv-small"><span>median @DashboardFormat.Span(Percentile(durations, 0.5))</span><span>p95 @DashboardFormat.Span(Percentile(durations, 0.95))</span></div>
+                    </section>
+                }
+            </aside>
+        </div>
+    }
+</main>
+
+@code {
+    private const int MaxLines = 500;
+
+    private JobPageModel? _model;
+    private bool _notFound;
+    private bool _busy;
+    private string? _notice;
+    private readonly List<JobRunOutput> _lines = [];
+    private Guid? _followedRun;
+    private long _afterSequence;
+    private JobRunOutput? _progress;
+
+    [Parameter]
+    public string Name { get; set; } = "";
+
+    internal override bool WantsFastRefresh => _model?.Row.Running is not null || _model?.Pending is not null;
+
+    internal override bool IsRelevant(JobEvent jobEvent) =>
+        jobEvent.JobName is null || string.Equals(jobEvent.JobName, Name, StringComparison.Ordinal);
+
+    internal override async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        _model = await Data.LoadJobAsync(Name, cancellationToken);
+        _notFound = _model is null;
+        await FollowOutputAsync(cancellationToken);
+    }
+
+    internal override Task OnTickAsync(CancellationToken cancellationToken) => FollowOutputAsync(cancellationToken);
+
+    /// <summary>Appends new output of the running attempt; starts over when another run is running.</summary>
+    private async Task FollowOutputAsync(CancellationToken cancellationToken)
+    {
+        if (_model?.Row.Running is not { } run)
+        {
+            return;
+        }
+
+        if (_followedRun != run.Id)
+        {
+            _followedRun = run.Id;
+            _afterSequence = 0;
+            _lines.Clear();
+            _progress = null;
+        }
+
+        IReadOnlyList<JobRunOutput> output = await Client.GetOutputAsync(run.Id, _afterSequence, MaxLines, cancellationToken);
+        foreach (JobRunOutput entry in output)
+        {
+            _afterSequence = entry.Sequence;
+            if (entry.Attempt != run.Attempt)
+            {
+                continue; // an earlier attempt of the same run
+            }
+
+            if (entry.Kind == JobRunOutputKind.Progress)
+            {
+                _progress = entry;
+            }
+            else
+            {
+                _lines.Add(entry);
+            }
+        }
+
+        if (_lines.Count > MaxLines)
+        {
+            _lines.RemoveRange(0, _lines.Count - MaxLines);
+        }
+    }
+
+    private IReadOnlyList<(TimeSpan Duration, bool Failed)> Durations =>
+        _model?.History
+            .Where(r => r.StartedAt is not null && r.Outcome != JobRunOutcome.Cancelled)
+            .Reverse()
+            .Select(r => (r.CompletedAt - r.StartedAt!.Value, DashboardData.IsFailure(r.Outcome)))
+            .ToList() ?? [];
+
+    private static double Height(TimeSpan duration, IReadOnlyList<(TimeSpan Duration, bool Failed)> all)
+    {
+        double max = all.Max(d => d.Duration.TotalMilliseconds);
+        return max <= 0 ? 100 : Math.Max(3, Math.Round(duration.TotalMilliseconds / max * 100));
+    }
+
+    internal static TimeSpan Percentile(IReadOnlyList<(TimeSpan Duration, bool Failed)> all, double p)
+    {
+        List<TimeSpan> sorted = [.. all.Select(d => d.Duration).Order()];
+        int index = (int)Math.Ceiling(p * sorted.Count) - 1;
+        return sorted[Math.Clamp(index, 0, sorted.Count - 1)];
+    }
+
+    private static string DurationsLabel(IReadOnlyList<(TimeSpan Duration, bool Failed)> all) =>
+        $"Run durations from {DashboardFormat.Span(all.Min(d => d.Duration))} to {DashboardFormat.Span(all.Max(d => d.Duration))}, {all.Count(d => d.Failed)} failed";
+
+    private static string Retries(JobRetryPolicy retry) =>
+        retry.MaxAttempts <= 1
+            ? "No retries"
+            : $"{retry.MaxAttempts} attempts, {DashboardFormat.Span(retry.InitialDelay)} → {DashboardFormat.Span(retry.MaxDelay)}";
+
+    private static string Outcome(JobRunRecord record) => record.Outcome switch
+    {
+        JobRunOutcome.TimedOut => "Timed out",
+        _ when record.WillRetry => $"{record.Outcome} · retrying",
+        _ => record.Outcome.ToString(),
+    };
+
+    private static string Level(JobRunOutput line) => line.Level switch
+    {
+        Microsoft.Extensions.Logging.LogLevel.Trace => "TRC",
+        Microsoft.Extensions.Logging.LogLevel.Debug => "DBG",
+        Microsoft.Extensions.Logging.LogLevel.Warning => "WRN",
+        Microsoft.Extensions.Logging.LogLevel.Error => "ERR",
+        Microsoft.Extensions.Logging.LogLevel.Critical => "CRT",
+        _ => "INF",
+    };
+
+    private async Task RunNowAsync()
+    {
+        await CommandAsync(async () =>
+        {
+            TriggerResult result = await Client.TriggerAsync(Name, PageToken);
+            _notice = result.Result switch
+            {
+                EnqueueResult.Enqueued => "Run queued.",
+                EnqueueResult.AlreadyActive => "A run is already queued or running; this job doesn't overlap.",
+                EnqueueResult.NoWorker => "No worker can run this job right now.",
+                _ => "This job no longer exists.",
+            };
+        });
+    }
+
+    private Task SetPausedAsync(bool paused) => CommandAsync(async () =>
+    {
+        _notice = null;
+        _ = paused ? await Client.PauseAsync(Name, PageToken) : await Client.ResumeAsync(Name, PageToken);
+    });
+
+    private Task CancelAsync(Guid runId) => CommandAsync(async () =>
+    {
+        _notice = await Client.CancelRunAsync(runId, PageToken) ? "Cancellation requested." : "The run already finished.";
+    });
+
+    private async Task CommandAsync(Func<Task> command)
+    {
+        _busy = true;
+        try
+        {
+            await command();
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        await RefreshAsync();
+    }
+}

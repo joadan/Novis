@@ -1,0 +1,277 @@
+@page "/"
+@inherits LivePage
+
+<PageTitle>Overview · Novis</PageTitle>
+
+<main class="nv-main">
+    <div class="nv-page-head">
+        <div>
+            <h1 class="nv-h1">Overview</h1>
+            @if (_model is { } m)
+            {
+                <p>@Plural(m.Jobs.Count, "job") on @Plural(Workers.Count, "worker") · updates as they happen</p>
+            }
+        </div>
+    </div>
+
+    @if (LoadError is { } error)
+    {
+        <div class="nv-alert nv-alert-failure" role="alert"><span class="nv-alert-text"><strong>Can't reach the store.</strong> Showing the last data loaded. @error</span></div>
+    }
+
+    @if (_model is not { } model)
+    {
+        <p class="nv-muted">Loading…</p>
+    }
+    else
+    {
+        <section class="nv-figures" aria-label="Key figures">
+            <div class="nv-card nv-figure">
+                <span class="nv-figure-label">Running now</span>
+                <span class="nv-figure-value">@model.Running.Count</span>
+                <span class="nv-figure-note" style="color: var(--nv-running)">@(model.Pending == 0 ? "Nothing queued" : $"{model.Pending} queued")</span>
+            </div>
+            <div class="nv-card nv-figure">
+                <span class="nv-figure-label">Succeeded <span class="nv-sr-only">in the last 24 hours</span></span>
+                <span class="nv-figure-value">@DashboardFormat.Count(model.Succeeded)</span>
+                <span class="nv-figure-note" style="color: var(--nv-success)">@SuccessRate(model) · last 24 h</span>
+            </div>
+            <div class="nv-card nv-figure @(model.Failed > 0 ? "nv-figure-alert" : null)">
+                <span class="nv-figure-label">Failed <span class="nv-sr-only">in the last 24 hours</span></span>
+                <span class="nv-figure-value">@DashboardFormat.Count(model.Failed)</span>
+                <span class="nv-figure-note" style="color: @(Attention.Count > 0 ? "var(--nv-failure)" : "var(--nv-ink-muted)")">
+                    @(Attention.Count switch { 0 => "No jobs need attention", 1 => "1 job needs attention", var n => $"{n} jobs need attention" })
+                </span>
+            </div>
+            <div class="nv-card nv-figure">
+                <span class="nv-figure-label">Workers</span>
+                <span class="nv-figure-value">@Workers.Count <small>online</small></span>
+                <span class="nv-figure-note nv-muted">@(LastHeartbeat is { } beat ? $"Last heartbeat {DashboardFormat.Relative(beat, Now)}" : "No worker is running")</span>
+            </div>
+        </section>
+
+        <div class="nv-row">
+            <section class="nv-card nv-card-pad nv-col-wide" aria-labelledby="nv-running-h">
+                <div class="nv-card-title"><h2 id="nv-running-h" class="nv-h2">Running now</h2></div>
+                @if (model.Running.Count == 0)
+                {
+                    <p class="nv-empty">Nothing is running right now.</p>
+                }
+                @foreach (RunningItem item in model.Running)
+                {
+                    <a class="nv-running-item" href="@JobHref(item.Run.JobName)">
+                        <div class="nv-running-top">
+                            <span style="font-weight: 600">@item.Run.JobName</span>
+                            <span class="nv-muted nv-small">@item.Run.WorkerId · started @(item.Run.StartedAt is { } s ? DashboardFormat.Relative(s, Now) : "just now")</span>
+                        </div>
+                        <ProgressBar Percent="item.Progress?.Percent" Label="@($"Progress of {item.Run.JobName}")" />
+                        @if (item.Progress?.Message is { } message)
+                        {
+                            <span class="nv-muted nv-small nv-mono">@message</span>
+                        }
+                    </a>
+                }
+            </section>
+
+            <section class="nv-card nv-card-pad nv-col-side" aria-labelledby="nv-attention-h">
+                <h2 id="nv-attention-h" class="nv-h2">Needs attention</h2>
+                @if (Attention.Count == 0)
+                {
+                    <p class="nv-empty">Nothing needs attention.</p>
+                }
+                @foreach (JobRow row in Attention)
+                {
+                    @if (row.Job.IsOrphaned)
+                    {
+                        <div class="nv-attention nv-attention-paused">
+                            <span style="font-weight: 600">@row.Name</span>
+                            <span class="nv-small">No worker has this job. It gets no scheduled runs until a worker that has it starts.</span>
+                            @if (_confirmRemove == row.Name)
+                            {
+                                <span class="nv-actions nv-small">
+                                    Remove @row.Name? History is kept.
+                                    <button type="button" class="nv-link-btn" @onclick="() => RemoveAsync(row.Name)">Remove</button>
+                                    <button type="button" class="nv-link-btn" @onclick="() => _confirmRemove = null">Keep</button>
+                                </span>
+                            }
+                            else
+                            {
+                                <span><button type="button" class="nv-link-btn" @onclick="() => _confirmRemove = row.Name">Remove job</button></span>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="nv-attention nv-attention-failure">
+                            <span style="font-weight: 600">@row.Name</span>
+                            <span class="nv-small">Failed @row.ConsecutiveFailures times in a row@(row.LastFailure?.Error is { } e ? $" · {ShortType(e.Type)}: {e.Message}" : "")</span>
+                            <span><a href="@JobHref(row.Name)">Open job</a></span>
+                        </div>
+                    }
+                }
+            </section>
+        </div>
+
+        <section id="jobs" class="nv-card" aria-labelledby="nv-jobs-h">
+            <div class="nv-card-head">
+                <h2 id="nv-jobs-h" class="nv-h2">Jobs@(string.IsNullOrWhiteSpace(Q) ? null : $" matching “{Q}”")</h2>
+                <div class="nv-tabs" role="group" aria-label="Filter jobs">
+                    <button type="button" aria-pressed="@(_filter == Filter.All ? "true" : "false")" @onclick="() => _filter = Filter.All">All @Matching.Count</button>
+                    <button type="button" aria-pressed="@(_filter == Filter.Failing ? "true" : "false")" @onclick="() => _filter = Filter.Failing">Failing @Matching.Count(r => r.IsFailing)</button>
+                    <button type="button" aria-pressed="@(_filter == Filter.Paused ? "true" : "false")" @onclick="() => _filter = Filter.Paused">Paused @Matching.Count(r => r.IsPaused)</button>
+                </div>
+            </div>
+            <div class="nv-table-wrap">
+                <table class="nv-table nv-jobs-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Job</th>
+                            <th scope="col">Schedule</th>
+                            <th scope="col">Next run</th>
+                            <th scope="col">Last 20 runs</th>
+                            <th scope="col">Status</th>
+                            <th scope="col" class="nv-right">Scheduling</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Visible.Count == 0)
+                        {
+                            <tr><td colspan="6" class="nv-muted">@(model.Jobs.Count == 0 ? "No jobs yet. Jobs appear when a worker starts and publishes them." : "No jobs match.")</td></tr>
+                        }
+                        @foreach (JobRow row in Visible)
+                        {
+                            <tr @key="row.Name">
+                                <td>
+                                    <a class="nv-job-link" href="@JobHref(row.Name)">@row.Name</a>
+                                    <div class="nv-cell-sub">queue @row.Job.Definition.Queue</div>
+                                </td>
+                                <td>
+                                    @if (row.Job.Schedule is { } schedule)
+                                    {
+                                        <div class="nv-inline">
+                                            <span style="font-weight: 500">@CronText.Describe(schedule.Cron)</span>
+                                            @if (row.Job.IsScheduleOverridden)
+                                            {
+                                                <span class="nv-tag" title="Changed in the dashboard">edited</span>
+                                            }
+                                        </div>
+                                        <div class="nv-cell-cron">@schedule.Cron@(schedule.TimeZoneId is { } zone ? $" · {zone}" : null)</div>
+                                    }
+                                    else
+                                    {
+                                        <span class="nv-muted">Runs when triggered</span>
+                                    }
+                                </td>
+                                <td class="nv-num @(row.IsPaused ? "nv-next-paused" : null)">@NextRun(row)</td>
+                                <td><RunStrip Bars="row.Bars" JobName="@row.Name" /></td>
+                                <td><StatusPill Text="@row.Status" Tone="row.StatusTone" /></td>
+                                <td class="nv-right">
+                                    @if (row.Job.Schedule is not null)
+                                    {
+                                        <PauseSwitch JobName="@row.Name" Paused="row.IsPaused" OnToggle="paused => SetPausedAsync(row.Name, paused)" />
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="workers" class="nv-row" style="flex-direction: column; gap: 12px" aria-labelledby="nv-workers-h">
+            <h2 id="nv-workers-h" class="nv-h2">Workers</h2>
+            @if (Workers.Count == 0)
+            {
+                <p class="nv-empty">No worker is online. Runs wait on their queues until one starts.</p>
+            }
+            <div class="nv-workers">
+                @foreach (JobServer worker in Workers)
+                {
+                    <div class="nv-card nv-worker">
+                        <div class="nv-worker-head">
+                            <span class="nv-worker-dot" aria-hidden="true"></span>
+                            <span style="font-weight: 600">@worker.Id</span>
+                            <span class="nv-worker-beat">@DashboardFormat.Relative(worker.LastHeartbeatAt, Now)</span>
+                        </div>
+                        <span class="nv-muted nv-small">@Roles(worker.Roles)</span>
+                        <span class="nv-muted nv-small">queues @string.Join(", ", worker.Queues) · @RunningOn(model, worker)</span>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</main>
+
+@code {
+    private enum Filter { All, Failing, Paused }
+
+    private OverviewModel? _model;
+    private Filter _filter;
+    private string? _confirmRemove;
+
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Q { get; set; }
+
+    internal override bool WantsFastRefresh => _model?.ActiveRuns.Count > 0;
+
+    internal override async Task LoadAsync(CancellationToken cancellationToken) =>
+        _model = await Data.LoadOverviewAsync(cancellationToken);
+
+    private IReadOnlyList<JobServer> Workers => _model?.Servers.Where(s => s.Roles.HasFlag(NovisRoles.Worker)).ToList() ?? [];
+
+    private DateTimeOffset? LastHeartbeat => Workers.Count == 0 ? null : Workers.Max(w => w.LastHeartbeatAt);
+
+    private IReadOnlyList<JobRow> Attention => _model?.Jobs.Where(r => r.FailingRepeatedly || (r.Job.IsOrphaned && !r.IsPaused)).ToList() ?? [];
+
+    private IReadOnlyList<JobRow> Matching => _model?.Jobs
+        .Where(r => string.IsNullOrWhiteSpace(Q) || r.Name.Contains(Q.Trim(), StringComparison.OrdinalIgnoreCase))
+        .ToList() ?? [];
+
+    private IReadOnlyList<JobRow> Visible => _filter switch
+    {
+        Filter.Failing => Matching.Where(r => r.IsFailing).ToList(),
+        Filter.Paused => Matching.Where(r => r.IsPaused).ToList(),
+        _ => Matching,
+    };
+
+    private string NextRun(JobRow row) => row switch
+    {
+        { IsPaused: true } => "Paused · resumes from next occurrence",
+        { Job.Schedule: null } => "When triggered",
+        { Job.IsOrphaned: true } => "Waiting for a worker",
+        { Job.State.NextRunAt: { } next } => DashboardFormat.Relative(next, Now),
+        _ => "Calculating…",
+    };
+
+    private static string SuccessRate(OverviewModel model) =>
+        model.Succeeded + model.Failed == 0 ? "No runs" : $"{DashboardFormat.Percent((double)model.Succeeded / (model.Succeeded + model.Failed))} success rate";
+
+    private static string RunningOn(OverviewModel model, JobServer worker) =>
+        model.ActiveRuns.Count(r => r.Status == JobRunStatus.Running && r.WorkerId == worker.Id) switch
+        {
+            0 => "idle",
+            var n => $"{n} running",
+        };
+
+    internal static string Roles(NovisRoles roles) =>
+        roles == NovisRoles.None ? "No roles" : string.Join(" + ", Enum.GetValues<NovisRoles>().Where(r => r is not NovisRoles.None and not NovisRoles.All && roles.HasFlag(r)));
+
+    internal static string JobHref(string jobName) => $"jobs/{Uri.EscapeDataString(jobName)}";
+
+    internal static string ShortType(string type) => type[(type.LastIndexOf('.') + 1)..];
+
+    private static string Plural(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+
+    private async Task SetPausedAsync(string jobName, bool paused)
+    {
+        _ = paused ? await Client.PauseAsync(jobName, PageToken) : await Client.ResumeAsync(jobName, PageToken);
+        await RefreshAsync();
+    }
+
+    private async Task RemoveAsync(string jobName)
+    {
+        _confirmRemove = null;
+        await Client.RemoveJobAsync(jobName, PageToken);
+        await RefreshAsync();
+    }
+}

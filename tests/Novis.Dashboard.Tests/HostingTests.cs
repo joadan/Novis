@@ -1,0 +1,79 @@
+using System.Net;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace Novis.Dashboard.Tests;
+
+/// <summary>The dashboard in a real host on a free port: base path, stylesheet, and access rules.</summary>
+public sealed class HostingTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Dashboard_is_served_under_its_base_path_with_its_stylesheet()
+    {
+        await using WebApplication app = await StartAsync("Development");
+        using HttpClient http = Client(app);
+
+        HttpResponseMessage page = await http.GetAsync("/ops/jobs-dashboard", Ct);
+        string html = await page.Content.ReadAsStringAsync(Ct);
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Contains("<base href=\"/ops/jobs-dashboard/\"", html, StringComparison.Ordinal);
+        Assert.Contains("<h1 class=\"nv-h1\">Overview</h1>", html, StringComparison.Ordinal);
+
+        HttpResponseMessage css = await http.GetAsync("/ops/jobs-dashboard/novis-dashboard.css", Ct);
+        Assert.Equal(HttpStatusCode.OK, css.StatusCode);
+        Assert.Equal("text/css", css.Content.Headers.ContentType?.MediaType);
+        Assert.NotNull(css.Headers.ETag);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/", Ct)).StatusCode); // nothing leaks outside the base path
+    }
+
+    [Fact]
+    public async Task Anonymous_users_are_refused_outside_development()
+    {
+        await using WebApplication app = await StartAsync("Production");
+        using HttpClient http = Client(app);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/ops/jobs-dashboard", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/ops/jobs-dashboard/_blazor/negotiate", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Authorize_callback_decides_access()
+    {
+        await using WebApplication app = await StartAsync("Production", o => o.Authorize = c => ValueTask.FromResult(c.Request.Headers.ContainsKey("X-Ops")));
+        using HttpClient http = Client(app);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.GetAsync("/ops/jobs-dashboard", Ct)).StatusCode);
+        using HttpRequestMessage request = new(HttpMethod.Get, "/ops/jobs-dashboard");
+        request.Headers.Add("X-Ops", "1");
+        Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(request, Ct)).StatusCode);
+    }
+
+    private static async Task<WebApplication> StartAsync(string environment, Action<NovisDashboardOptions>? configure = null)
+    {
+        WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Logging.ClearProviders();
+        builder.Services.AddNovis(novis => novis.UseInMemoryStore());
+        builder.Services.Configure<NovisOptions>(o => o.Roles = NovisRoles.Dashboard);
+        builder.Services.AddNovisDashboard(configure);
+
+        WebApplication app = builder.Build();
+        app.MapNovisDashboard("/ops/jobs-dashboard");
+        await app.StartAsync(Ct);
+        return app;
+    }
+
+    private static HttpClient Client(WebApplication app) => new()
+    {
+        BaseAddress = new Uri(app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.First()),
+    };
+}

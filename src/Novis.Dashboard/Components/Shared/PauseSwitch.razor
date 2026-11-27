@@ -1,0 +1,27 @@
+@* Turns a job's scheduling on and off. A real button with role="switch", so it's keyboard- and screen-reader-friendly. *@
+<button type="button" class="nv-switch" role="switch" aria-checked="@(Paused ? "false" : "true")"
+        aria-label="@($"{(Paused ? "Resume" : "Pause")} scheduling of {JobName}")" disabled="@_busy" @onclick="ToggleAsync">
+    <span>@(Paused ? "Paused" : "Active")</span>
+    <span class="nv-switch-track" aria-hidden="true"><span class="nv-switch-knob"></span></span>
+</button>
+
+@code {
+    private bool _busy;
+
+    [Parameter, EditorRequired] public string JobName { get; set; } = "";
+    [Parameter] public bool Paused { get; set; }
+    [Parameter] public EventCallback<bool> OnToggle { get; set; }
+
+    private async Task ToggleAsync()
+    {
+        _busy = true;
+        try
+        {
+            await OnToggle.InvokeAsync(!Paused);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

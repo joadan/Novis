@@ -496,3 +496,117 @@ Tests (12 new, 102 in all, each on net10.0 and net11.0):
     limits.
 - **Manager and monitor:** trigger with and without a live worker, pause, resume, cancel and remove.
 - **Configuration:** overrides of every key, and errors for invalid values.
+
+## Dashboard, first version (branch `dashboard`)
+
+`Novis.Dashboard`, a Razor class library with a Blazor Server dashboard: the overview and job
+pages from the approved design, pause and resume, Run now, Cancel run, and Remove job, all live.
+**The schedule editor is left for the next PR**, to keep this one reviewable; its back end
+(`SetScheduleAsync`, `PreviewSchedule`) is already merged.
+
+**Hosting.**
+- `AddNovisDashboard(options)` registers the services and turns on the process's Dashboard role, so
+  the event poller runs. The host still calls `AddNovis` with the same store as the workers.
+- `MapNovisDashboard("/novis")` serves the dashboard as **its own Blazor app in a branch of the
+  pipeline** (`app.Map`), with its own HTML document, router, `<base href>`, circuit
+  (`/novis/_blazor`), and stylesheet. A host that has Blazor pages of its own isn't affected, the
+  base path is configurable, and the dashboard's CSS can't leak into the host.
+- **Blazor's framework script.** `_framework/blazor.web.js` comes from the host's static web
+  assets, which the SDK only includes for projects it sees as Blazor apps. The package ships
+  `buildTransitive/Novis.Dashboard.props`, which sets `RequiresAspNetWebAssets=true` for the
+  installing app. A project reference must import that file (the sample does). If the host has no
+  static-assets manifest, the pages still render but can't go live, and a startup warning says
+  why: the dashboard skips `MapStaticAssets` instead of crashing the host.
+- **Styles** are one stylesheet embedded in the assembly and served by the dashboard at
+  `novis-dashboard.css`, with an ETag, a long cache lifetime, and a content-hash query string.
+  Nothing comes from a CDN. Fonts are Inter and JetBrains Mono **when installed**, otherwise the
+  system stacks; no font files ship, for size. All classes are prefixed `nv-`.
+- **Tokens** follow the design: ground, surfaces, ink, the indigo accent, and the four status
+  colors. A dark token set exists behind `data-theme="dark"` but isn't switched on or reviewed. One
+  change from the design: the log timestamp grey became `#8291A8`, because the design's `#64748B` on
+  the dark log panel is 3.9:1, below 4.5:1.
+
+**Access** (`NovisDashboardOptions`):
+- The `Authorize` callback wins over the `AuthorizationPolicy` name.
+- Otherwise anonymous users are allowed **only in Development** (`AllowAnonymous` overrides that),
+  and any signed-in user may see the dashboard.
+- The check runs as middleware in the dashboard's branch, so it also guards the live connection.
+  Refusals send a challenge or forbid when the host has an authentication scheme, else 401 or 403.
+- Hosts that add authentication themselves call `MapNovisDashboard` after it.
+
+**Error details.** `ShowErrorDetails` (default: Development only) controls stack traces. The
+in-process client removes `JobError.Details` before anything reaches a component, so an HTTP client
+can apply the same rule on the server later. Exception type and message are always shown.
+
+**Components and data.**
+- **`IJobDashboardClient`** (public) is everything the components read and do. The in-process
+  implementation wraps `IJobMonitor`, `IJobManager`, `IJobEventBus` and `IJobEventStore`; the HTTP
+  implementation for the WASM shell will slot in here.
+- **`DashboardData`** builds view models (job status, run strips, failure streaks, 24-hour counts).
+  Page components hold no query logic, and it can be tested on its own.
+- **Live updates** (`LivePage`):
+  - Once interactive, a page follows the event bus and reloads at most once a second after a
+    relevant event.
+  - It also reloads every 2 s while a run is active, because progress and output aren't events,
+    and every 15 s otherwise, because heartbeats aren't either.
+  - It re-renders every second, so relative times and elapsed times move.
+  - The "Live" pill turns to "Reconnecting" when the subscription fails.
+  - Prerendering doesn't start these loops.
+- **Run output** on the job page is read incrementally by run id (`GetOutputAsync` after the last
+  sequence), keeps the last 500 lines, and ignores output from earlier attempts. The log panel stays
+  scrolled to the newest line with `flex-direction: column-reverse`, so no JavaScript is needed.
+- **Status of a job**, in order:
+  - "Paused" (or "Paused · running");
+  - "No worker";
+  - "Running";
+  - then from the last run: "Failing" (failed, timed out, or abandoned), "Succeeded",
+    "Cancelled", or "Not run yet".
+
+  "Needs attention" lists jobs that failed at least twice in a row and orphaned jobs; the latter
+  can be removed after a confirmation step.
+- **Schedules in plain words** (`CronText`): every N seconds, minutes or hours; hourly at :MM;
+  daily, weekdays, weekends, a weekday, or a day of the month at a time. Anything else reads
+  "Custom schedule", and the expression is always shown under it.
+- **Times** are shown in `DisplayTimeZone` (default: the server's local zone), because a Blazor
+  Server page doesn't know the browser's zone without JavaScript. The job page names the zone.
+
+**Departures from the design:**
+- **Runs** isn't in the nav (there's no runs page yet). Jobs and Workers link to the overview's
+  sections, and the top-bar search filters the jobs table (`?q=`).
+- **Edit schedule** isn't shown yet (next PR). The schedule card says "edited" with when, or
+  "From code: [RecurringJob]". It can't tell configuration from code yet.
+- **The recent-runs strip** has no "skipped" bars: occurrences skipped for overlap aren't recorded
+  anywhere. The trigger column shows "Schedule" or "Run now"; "Overlap skip" needs the same record.
+- **The figures** count attempts in the last 24 hours (a retried run counts each attempt), from up
+  to 10,000 history records.
+- **"Last 24 hours"** is fixed; the design's period button isn't there yet.
+- **`Tone` and `RunBar` are public** because Razor components (always public) take them as
+  parameters. They're hidden from IntelliSense and aren't supported API.
+- **Blazor Server isn't AOT-compatible**, so `Novis.Dashboard` sets `IsAotCompatible=false`. The
+  core `Novis` package stays AOT-compatible.
+
+**Sample.** `samples/Novis.Samples.Dashboard` runs all roles in one process on the in-memory store,
+because there's no shared store yet. Its README shows the intended two-process split (a worker
+service with `Scheduler | Worker`, an admin app with `Dashboard`), which becomes configuration
+once the EF Core adapter exists.
+
+**Follow-ups:**
+- The schedule editor (side panel, presets, cron input, time zone picker, preview, reset).
+- A runs page.
+- A period picker.
+- The browser's time zone.
+- Recording skipped occurrences.
+- Reviewing the dark theme.
+- The HTTP endpoints, typed client, and WASM shell (layers 2 and 3).
+
+Tests: `tests/Novis.Dashboard.Tests`, 50 tests, each on net10.0 and net11.0.
+- **bUnit, overview:** figures and the 24-hour window, the jobs table (plain-words schedule,
+  "edited" tag, next run, strip, status), the pause switch and its ARIA state, filter tabs and
+  search, "Needs attention" with Remove, and running progress.
+- **bUnit, job page:** the paused banner and resume, Run now messages, the live run card (attempt,
+  progress, output, attempt filtering, Cancel), the last error with details, the side column, and
+  an unknown job.
+- **Unit:** `CronText`, formatting, the access rules, error-detail redaction, and the Dashboard role.
+- **Integration:** a real Kestrel host with the dashboard under a custom base path, the
+  stylesheet, nothing outside the base path, 401 for anonymous users in Production (including the
+  live connection), and the callback.
