@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <RootNamespace>Novis</RootNamespace>
+    <Description>Attribute-defined recurring jobs for .NET with pluggable storage.</Description>
+  </PropertyGroup>
+
+</Project>
