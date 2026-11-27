@@ -1,6 +1,6 @@
 # Design note: how the dashboard and workers communicate
 
-Status: **proposal**, for the owner's review (2026-11-27).
+Status: **accepted in direction** (2026-11-27); one open question at the end.
 
 ## Starting point
 
@@ -19,7 +19,7 @@ process.
 | 1 | **Live status** | A run going pending → running → succeeded shows within about a second, without refreshing. |
 | 2 | **Fast commands** | Trigger, cancel and pause take effect quickly, and the dashboard shows that they did. |
 | 3 | **Fleet view** | Which workers are alive, what each is running, and which jobs no worker can run. |
-| 4 | **Live run output** | Progress and log lines while a job runs. Out of scope today (decision 9), but the design must not rule it out. |
+| 4 | **Live run output** | Progress and log lines while a job runs. In the first version (see Decisions). |
 | 5 | **No gaps** | A browser or dashboard that reconnects or restarts catches up without missing anything. |
 
 ## Where we are today
@@ -179,13 +179,34 @@ worker.
 - `JobEvent` gets a sequence number, plus kinds for progress and log output.
 - A store-backed `IJobEventBus` and a poller in the Dashboard and Worker roles.
 - Workers subscribe to cancel events for their runs; lease renewal stays as the fallback.
-- Decision 9 (no run output) is revisited: run output becomes throttled, short-lived events.
+- Decision 9 (no run output) is reversed: run output becomes throttled, short-lived events, and
+  `JobContext` gets `ReportProgress`.
 - Design.md's "commands as rows" is met in spirit: a command is a state change plus an event row,
   not a separate command table.
 
-## Questions for the owner
+## Decisions (owner, 2026-11-27)
 
-1. Is ~0.5 s an acceptable target for "live", with C2/C3 as later options?
-2. Should live run output (progress, log lines) be in the first version of the dashboard, or only
-   designed for?
+1. **~0.5 s is the target for "live".** C1 (event-log table) is the default; C2/C3 stay later
+   options as faster wake-ups.
+2. **Live run output is in the first version of the dashboard.** This reverses decision 9 of the
+   contracts round ("per-run progress/log output: out of scope").
+
+### Live run output, first version (proposal)
+
+- **Log lines need no new API.** A job logs through its injected `ILogger<T>` as usual. Inside a
+  run's scope, Novis captures those entries (a logger provider tied to the run scope), batches them
+  and writes them as output events, while they still go to the host's normal logging.
+- **Progress is one call:** `JobContext.ReportProgress(double? percent, string? message)`.
+  Reports are coalesced to at most about one event per second per run; the last one always wins.
+- **Limits** keep the event table small: a minimum log level for capture (default
+  `Information`), a cap on lines per batch and per run (excess is dropped with one
+  "N lines dropped" marker), and a short retention for output events (proposed 24 hours), separate
+  from the 30 days of history.
+- **After the run**, the dashboard shows the captured output for as long as it is retained; the
+  history record keeps only the outcome and error.
+
+## Open question
+
 3. Events in `IJobStore`, or a separate `IJobEventStore` so a store can keep events elsewhere?
+   With live output in the first version, output events are the bulk of the writes, which is an
+   argument for a separate interface (and possibly a separate table for output).
