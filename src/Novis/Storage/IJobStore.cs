@@ -19,6 +19,7 @@ namespace Novis.Storage;
 /// <item><see cref="DeleteDefinitionAsync"/>: <see cref="JobEventKind.JobRemoved"/>.</item>
 /// <item><see cref="TryAdvanceAsync"/> and <see cref="TryEnqueueAsync"/>: <see cref="JobEventKind.RunEnqueued"/> when a run is enqueued.</item>
 /// <item><see cref="SetPausedAsync"/>: <see cref="JobEventKind.JobPaused"/> or <see cref="JobEventKind.JobResumed"/>, if the flag changed.</item>
+/// <item><see cref="SetScheduleOverrideAsync"/>: <see cref="JobEventKind.ScheduleChanged"/>, if the override changed.</item>
 /// <item><see cref="ClaimAsync"/>: <see cref="JobEventKind.RunStarted"/> per claimed run.</item>
 /// <item><see cref="CompleteAsync"/>: <see cref="JobEventKind.RunCompleted"/>; <see cref="RetryAsync"/>: <see cref="JobEventKind.RunRetrying"/>.</item>
 /// <item><see cref="RequestCancellationAsync"/>: <see cref="JobEventKind.RunCancellationRequested"/>, the first time only.</item>
@@ -33,8 +34,9 @@ public interface IJobStore
 
     /// <summary>
     /// Inserts or replaces definitions by name. Creates a <see cref="JobState"/> for new jobs, and
-    /// resets <see cref="JobState.NextRunAt"/> to <see langword="null"/> for jobs whose
-    /// <see cref="JobDefinition.Cron"/> or <see cref="JobDefinition.TimeZoneId"/> changed.
+    /// resets <see cref="JobState.NextRunAt"/> to <see langword="null"/> for jobs whose effective
+    /// schedule changed (<see cref="JobDefinition.Cron"/> and <see cref="JobDefinition.TimeZoneId"/>
+    /// under any <see cref="JobState.ScheduleOverride"/>). Never touches the override.
     /// Definitions not in <paramref name="definitions"/> are left alone.
     /// </summary>
     Task UpsertDefinitionsAsync(IReadOnlyCollection<JobDefinition> definitions, CancellationToken cancellationToken);
@@ -82,6 +84,15 @@ public interface IJobStore
     /// was advanced and the result says what happened to <see cref="ScheduleAdvance.Run"/>.
     /// </returns>
     Task<ScheduleAdvanceResult> TryAdvanceAsync(ScheduleAdvance advance, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Sets (or, with <see langword="null"/>, clears) the dashboard's schedule override in the job's
+    /// <see cref="JobState"/>. When it changes, resets <see cref="JobState.NextRunAt"/> to
+    /// <see langword="null"/>, as a changed schedule in <see cref="UpsertDefinitionsAsync"/> does, so
+    /// the new schedule applies from the next occurrence. Callers validate the schedule first.
+    /// </summary>
+    /// <returns><see langword="false"/> if no job has that name.</returns>
+    Task<bool> SetScheduleOverrideAsync(string jobName, JobScheduleOverride? scheduleOverride, CancellationToken cancellationToken);
 
     /// <summary>
     /// Pauses or resumes a job. Resuming resets <see cref="JobState.NextRunAt"/> to

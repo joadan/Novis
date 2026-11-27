@@ -275,7 +275,7 @@ the role never validates scheduler options.
 express it. Jobs are created with `ActivatorUtilities.CreateFactory` (constructor injection, no DI
 registration needed). `TJob` is annotated `[DynamicallyAccessedMembers(PublicConstructors)]`, so
 this stays trim- and AOT-safe. Duplicate names fail when the catalog is built. Configuration
-overrides (`Novis:Jobs:<name>`) are **not implemented yet**.
+overrides (`Novis:Jobs:<name>`) came later, on branch `schedule-overrides`.
 
 **Server registration.** Every process with any role upserts its `JobServer` (roles; queues and job
 names only for workers) every `HeartbeatInterval` (15 s), and removes it on shutdown.
@@ -317,8 +317,8 @@ record for that attempt overwrites the scheduler's `Abandoned` one. Jobs should 
 tagged with job name and outcome. Log event ids 2001–2201.
 
 **Not yet:**
-- `IJobMonitor`/`IJobManager` implementations; manual triggers go through `IJobStore.TryEnqueueAsync`.
-- Configuration overrides of job definitions.
+- ~~`IJobMonitor`/`IJobManager` implementations.~~ Done on branch `schedule-overrides`, below.
+- ~~Configuration overrides of job definitions.~~ Done on branch `schedule-overrides`, below.
 - ~~Event bus publishing.~~ Done on branch `event-store`, below.
 - A clear startup error when no store is configured (today it's a DI resolution error).
 - Worker options are validated when the worker is constructed, even if the Worker role is off.
@@ -401,7 +401,7 @@ one poller per process.
 - An explicit signal that a reader has fallen behind the retention. Today it waits once at the
   first missing position, skips it, and should reload its view; the dashboard will need to detect
   this (for example, when the first event read is far beyond its position).
-- SSE endpoints, `IJobMonitor`/`IJobManager`, and the dashboard itself.
+- SSE endpoints and the dashboard itself (`IJobMonitor`/`IJobManager` are implemented on branch `schedule-overrides`).
 - Faster wake-ups (C2/C3).
 
 Tests (20 new, 90 in all, each on net10.0 and net11.0):
@@ -414,3 +414,85 @@ Tests (20 new, 90 in all, each on net10.0 and net11.0):
 - **Host:** cancellation delivered through the event log with lease renewal set to 1 minute, and
   output plus events end to end.
 - **Scheduler:** housekeeping purges events and output.
+
+## Schedule overrides from the dashboard (branch `schedule-overrides`)
+
+Lets the dashboard edit a recurring job's schedule ("Edit schedule" on the job page). To make that
+possible, this branch also implements `IJobManager`, `IJobMonitor`, and configuration overrides,
+which until now existed only as interfaces or plans.
+
+**Precedence: dashboard override > configuration (`Novis:Jobs:<name>`) > attribute.**
+- **Attribute and configuration** merge into the `JobDefinition` the worker publishes, as before.
+  Configuration is applied when the job catalog is built (`JobConfiguration`). It covers the
+  attribute's keys: `Cron`, `TimeZone`, `Queue`, `Description`, `Overlap`, `Misfire`, `MaxAttempts`,
+  `TimeoutSeconds`. Values are read key by key, without the reflection-based binder, so it stays
+  AOT-safe. Invalid values (cron, time zone, enum names, numbers) fail at startup with the
+  configuration path in the message. `MaxAttempts` from configuration keeps the job's backoff, or
+  gets the default backoff if it had none. Configuration may give a `[Job]` a cron, which makes it
+  recurring.
+- **The dashboard override** is a `JobScheduleOverride` (`Cron?`, `TimeZoneId?`, `SetAt`) on
+  `JobState`, never on the definition, so workers republishing definitions on every start can't
+  clear it. Either part may be `null`, meaning "the job's own"; a time-zone-only change works.
+  Because `null` means "not overridden", forcing UTC over another zone takes `"UTC"`.
+- **`JobSchedule.Effective(definition, state)`** combines them. It's used by the scheduler, by the
+  store when deciding whether a republished definition changed the schedule, and by `JobSummary`.
+
+**Taking effect.**
+- `IJobStore.SetScheduleOverrideAsync` sets or clears the override, resets `NextRunAt` to `null`,
+  and writes the new `ScheduleChanged` event in the same lock. The scheduler then computes the next
+  occurrence from the new schedule, so it applies from the next occurrence and a run in progress is
+  unaffected. Resetting when there is no override is a no-op: no event, and still `Ok`.
+- `UpsertDefinitionsAsync` now compares effective schedules. A code or configuration change
+  hidden by the override (for example a new cron while the override sets a cron) no longer resets
+  `NextRunAt`; one it doesn't cover (a new cron under a time-zone-only override) does.
+- **The scheduler now reads states too** (one more store read per poll), because the effective
+  schedule depends on them. It recomputes from the due state itself, which is fresher. A side
+  effect: an override can fix a cron that is broken in code, and the job gets scheduled.
+
+**API.**
+- `IJobManager.SetScheduleAsync(job, cron?, timeZoneId?)` and `ResetScheduleAsync(job)` return a
+  `ScheduleChangeResult` (`ScheduleStatus` and a message for the user):
+  - `Ok`;
+  - `JobNotFound`;
+  - `NotRecurring`: a `[Job]` with no schedule in code or configuration. Refused for now, so a
+    dashboard can't silently turn a manual job into a scheduled one;
+  - `InvalidCron`: Cronos with seconds;
+  - `UnknownTimeZone`;
+  - `NothingToSet`: both blank; use reset instead.
+
+  Input is trimmed, and a new override replaces any previous one.
+- `IJobMonitor.PreviewSchedule(cron, timeZoneId, count)` validates and returns the next 1–100
+  occurrences from now, through the same `CronSchedules` code the scheduler uses, so previews follow
+  daylight saving exactly as runs will. It is synchronous because it needs no store. It serves both
+  the edit dialog (before saving) and a job's upcoming runs (pass `JobSummary.Schedule`).
+- `JobSummary` gained `Schedule` (effective), `ConfiguredSchedule` (code and configuration), and
+  `IsScheduleOverridden` (the "edited" tag).
+
+**`IJobManager`/`IJobMonitor` implementations** (`Novis.Management`, registered by `AddNovis`):
+- Commands are single store writes.
+- `TriggerAsync` refuses with `NoWorker` unless a live worker (heartbeat within the scheduler's
+  `ServerTimeout`) lists the job.
+- `GetJobsAsync` joins definitions, states, the latest history record, and orphan status.
+- `GetServersAsync` returns live servers only.
+
+**Follow-ups:**
+- **Who changed it.** `JobScheduleOverride` has no actor yet, because there's no dashboard sign-in.
+  When there is, add an `Actor` (or `SetBy`) property next to `SetAt`; it's an init-only record
+  property, so adding one isn't a breaking change.
+- `CronSchedules` caches parsed schedules without a bound. That's fine for the handful of schedules
+  per process, but a dashboard previewing many typed-in expressions adds entries.
+- Pause/resume are unchanged, and resume still skips missed occurrences.
+
+Tests (12 new, 102 in all, each on net10.0 and net11.0):
+- **Schedule overrides:**
+  - precedence: attribute, then configuration, then the dashboard;
+  - a time-zone-only override;
+  - republishing never clobbers the override, and resets `NextRunAt` only when the effective
+    schedule changes;
+  - set and reset clear `NextRunAt` and write `ScheduleChanged`, and a no-op reset writes nothing;
+  - the scheduler follows the override, including over a broken cron in code;
+  - every validation error, changing nothing;
+  - the preview across the Europe/Stockholm daylight saving change, and preview input errors and
+    limits.
+- **Manager and monitor:** trigger with and without a live worker, pause, resume, cancel and remove.
+- **Configuration:** overrides of every key, and errors for invalid values.

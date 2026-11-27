@@ -47,10 +47,12 @@ public sealed class InMemoryJobStore : IJobStore
 
                 if (_definitions.TryGetValue(definition.Name, out JobDefinition? existing))
                 {
-                    if (!string.Equals(existing.Cron, definition.Cron, StringComparison.Ordinal)
-                        || !string.Equals(existing.TimeZoneId, definition.TimeZoneId, StringComparison.Ordinal))
+                    // Compare effective schedules: the dashboard's override (kept in the state, never
+                    // touched here) may hide a change from code or configuration.
+                    JobState state = _states[definition.Name];
+                    if (JobSchedule.Effective(existing, state) != JobSchedule.Effective(definition, state))
                     {
-                        _states[definition.Name] = _states[definition.Name] with { NextRunAt = null };
+                        _states[definition.Name] = state with { NextRunAt = null };
                     }
 
                     changed |= existing != definition;
@@ -190,6 +192,30 @@ public sealed class InMemoryJobStore : IJobStore
 
             _states[advance.JobName] = state with { NextRunAt = advance.NextRunAt, LastScheduledAt = lastScheduledAt };
             return Task.FromResult(result);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<bool> SetScheduleOverrideAsync(string jobName, JobScheduleOverride? scheduleOverride, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(jobName);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        lock (_lock)
+        {
+            if (!_states.TryGetValue(jobName, out JobState? state))
+            {
+                return Task.FromResult(false);
+            }
+
+            if (state.ScheduleOverride is null && scheduleOverride is null)
+            {
+                return Task.FromResult(true); // nothing to reset
+            }
+
+            _states[jobName] = state with { ScheduleOverride = scheduleOverride, NextRunAt = null };
+            Emit(JobEventKind.ScheduleChanged, jobName);
+            return Task.FromResult(true);
         }
     }
 
