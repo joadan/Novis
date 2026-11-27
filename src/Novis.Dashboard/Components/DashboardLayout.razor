@@ -1,0 +1,68 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject LiveStatus Live
+
+<div class="nv">
+    <header class="nv-topbar">
+        <div class="nv-topbar-inner">
+            <a class="nv-brand" href="">
+                <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7" fill="#4338CA"></rect><path d="M8 17V9l10 8V9" stroke="#FFFFFF" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                Novis
+            </a>
+            <nav class="nv-nav" aria-label="Main">
+                <a href="" class="@(Section == "overview" ? "active" : null)" aria-current="@(Section == "overview" ? "page" : null)">Overview</a>
+                <a href="./#jobs" class="@(Section == "jobs" ? "active" : null)" aria-current="@(Section == "jobs" ? "page" : null)">Jobs</a>
+                <a href="./#workers">Workers</a>
+            </nav>
+            <div class="nv-topbar-end">
+                <form class="nv-search" role="search" @onsubmit="SearchAsync">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#667085" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                    <label class="nv-sr-only" for="nv-search">Search jobs</label>
+                    <input id="nv-search" type="search" placeholder="Search jobs" @bind="_query" />
+                </form>
+                <span class="nv-live @(Live.IsLive ? null : "nv-offline")" role="status">
+                    <span class="nv-live-dot" aria-hidden="true"></span>
+                    @(Live.IsLive ? "Live" : "Reconnecting")
+                </span>
+            </div>
+        </div>
+    </header>
+    @Body
+</div>
+
+@code {
+    private string? _query;
+
+    private string Section => Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("jobs/", StringComparison.Ordinal) ? "jobs" : "overview";
+
+    protected override void OnInitialized()
+    {
+        Live.Changed += OnLiveChanged;
+        _query = QueryFromUri();
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLiveChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _query = QueryFromUri();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private string? QueryFromUri()
+    {
+        string query = new Uri(Navigation.Uri).Query;
+        return Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query).TryGetValue("q", out var q) ? q.ToString() : null;
+    }
+
+    private void SearchAsync() =>
+        Navigation.NavigateTo(string.IsNullOrWhiteSpace(_query) ? "./" : $"./?q={Uri.EscapeDataString(_query.Trim())}#jobs");
+
+    public void Dispose()
+    {
+        Live.Changed -= OnLiveChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

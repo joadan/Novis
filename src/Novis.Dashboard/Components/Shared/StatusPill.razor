@@ -1,0 +1,17 @@
+@* A status in its tone's colors, with a dot. *@
+<span class="nv-pill @ToneClass(Tone) @(Plain ? "nv-pill-plain" : null)">@Text</span>
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public Tone Tone { get; set; }
+    [Parameter] public bool Plain { get; set; }
+
+    internal static string ToneClass(Tone tone) => tone switch
+    {
+        Tone.Success => "nv-tone-success",
+        Tone.Failure => "nv-tone-failure",
+        Tone.Running => "nv-tone-running",
+        Tone.Paused => "nv-tone-paused",
+        _ => "nv-tone-neutral",
+    };
+}

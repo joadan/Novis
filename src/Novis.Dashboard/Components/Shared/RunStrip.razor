@@ -1,0 +1,27 @@
+@* The last runs of a job as colored bars, oldest first. *@
+<div class="nv-strip" role="img" aria-label="@Label">
+    @foreach (RunBar bar in Bars)
+    {
+        <span class="nv-bar-@bar.Tone.ToString().ToLowerInvariant()" title="@bar.Label"></span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<RunBar> Bars { get; set; } = [];
+    [Parameter, EditorRequired] public string JobName { get; set; } = "";
+
+    private string Label
+    {
+        get
+        {
+            if (Bars.Count == 0)
+            {
+                return $"{JobName} has no runs yet";
+            }
+
+            int failed = Bars.Count(b => b.Tone == Tone.Failure);
+            int running = Bars.Count(b => b.Tone == Tone.Running);
+            return $"Last {Bars.Count} runs of {JobName}: {Bars.Count - failed - running} ok, {failed} failed{(running > 0 ? ", 1 running" : "")}";
+        }
+    }
+}

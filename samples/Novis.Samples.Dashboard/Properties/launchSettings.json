@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "Novis.Samples.Dashboard": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5180",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}
