@@ -17,6 +17,7 @@ builder.Services.AddNovis(novis => novis
     .AddJob<SendDigestEmailsJob>()
     .AddJob<SyncProductCatalogJob>()
     .AddJob<PurgeExpiredSessionsJob>()
+    .AddJob<SendSalesReportJob>()
     .AddJob<RebuildSearchIndexJob>());
 
 builder.Services.Configure<NovisWorkerOptions>(o =>

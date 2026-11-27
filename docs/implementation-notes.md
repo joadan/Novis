@@ -610,3 +610,84 @@ Tests: `tests/Novis.Dashboard.Tests`, 50 tests, each on net10.0 and net11.0.
 - **Integration:** a real Kestrel host with the dashboard under a custom base path, the
   stylesheet, nothing outside the base path, 401 for anonymous users in Production (including the
   live connection), and the callback.
+
+## Schedule editor (branch `schedule-editor`)
+
+The Edit schedule panel from the approved design (page 3). The job page's **Edit schedule** button
+and the schedule card's **Edit** link open it; only recurring jobs have them, as the back end refuses
+to give a schedule to a job without one.
+
+**The panel.**
+- **Tabs** Simple and Cron expression. It opens on Simple with the matching preset selected when the
+  schedule is one a preset makes, otherwise on Cron expression with the expression as it is.
+- **Presets** are radio buttons in cards (`SchedulePresets`), each showing its cron:
+  - every N minutes, from intervals that divide the hour (1, 2, 3, 4, 5, 6, 10, 12, 15, 20 or 30), so
+    runs stay evenly spaced;
+  - every hour, at a minute past the hour;
+  - every day, weekdays, or one day a week, at a time of day.
+
+  The selected card shows inputs for its values, each preset keeps its own, and the cron is rebuilt
+  as they change. Matching is strict (seconds `0`, no day of month or month, the preset's own
+  forms such as `1-5` or `MON-FRI`), so a preset never misreads an expression.
+- **One expression.** Both tabs edit the same expression: switching to Cron shows what the preset
+  built, and switching back selects the preset it matches. When none matches, no preset is selected,
+  a note says so, and saving keeps the expression.
+- **Cron input:** monospace, with field labels (second to weekday) and below it, live, the plain-words
+  reading or the back end's validation message.
+- **Time zone** is a text input with suggestions (`<datalist>`), not a `<select>`. Windows lists one
+  IANA id per Windows zone (W. Europe Standard Time is only Europe/Berlin), so a fixed list would
+  leave out zones the scheduler accepts, such as Europe/Stockholm. The suggestions come from
+  `IJobDashboardClient.GetTimeZoneIdsAsync`, plus the job's own zone. An unknown zone is reported
+  when the input changes, not on every keystroke.
+- **Preview:** the next 5 runs from `PreviewScheduleAsync`, in the schedule's own time zone (named
+  under the list), with weekdays. It updates as anything changes, and a slower answer never
+  overwrites a newer one (for the HTTP client to come).
+- **Info box:** what an override means, and **Reset to code schedule** when the job is edited.
+  "Code" includes configuration (`Novis:Jobs:<name>`): it shows `ConfiguredSchedule`.
+
+**Saving.**
+- Save checks the inputs again first; errors stay next to their inputs (`aria-invalid`,
+  `aria-describedby`), and the back end's refusals show the same way. An unexpected one, such as an
+  unknown job, shows as an alert in the panel.
+- Saving the current schedule unchanged writes nothing.
+- Saving exactly the code schedule **resets** instead of storing an override equal to it, so the job
+  stops showing "edited" and follows the code again.
+- Otherwise it stores both the cron and the zone (never `null` for "keep the job's own"), so the
+  schedule saved is exactly the one previewed.
+- After a save or reset the panel closes and the page says what happened. The `ScheduleChanged`
+  event updates every open page: the job page and the overview's "edited" tag.
+
+**Accessibility, without script of our own.**
+- `role="dialog"`, `aria-modal`, labelled by its heading and described by the job name.
+- **Focus** moves to the active tab on open, and back to the button or link that opened it on
+  close, with Blazor's `ElementReference.FocusAsync`. That's the interop Blazor already ships.
+- The page behind is **`inert`**: the job page's `<main>`, and the top bar through a scoped
+  `DialogState` the layout watches. Two focus guards around the panel wrap Tab and Shift+Tab.
+- **Escape**, Cancel, the close button and a click on the backdrop close it.
+- **Tabs** follow the tab pattern: `tablist`/`tab`/`tabpanel`, a roving `tabindex`, and arrow keys,
+  Home and End.
+
+**Departures from the design:**
+- **Daylight-saving note.** It now says what Cronos does: a time the clocks skip runs when they
+  jump (02:30 runs at 03:00, not 03:30), and a daily run in the repeated hour runs once. Interval
+  schedules run in both copies of the hour. Zones without daylight saving say so instead.
+- **Presets have inputs.** The design's presets were fixed (every 15 minutes, daily at 06:00).
+  Each takes its interval, minute, time or weekday.
+- **No "Overlap skip" or other new trigger.** Unchanged from the first dashboard PR.
+
+**Sample.** `send-sales-report` (weekdays at 06:00, Europe/Stockholm) opens on the Weekdays preset.
+
+Tests: `EditScheduleTests` (bUnit, on the job page) and `SchedulePresetTests`, 41 more, each on net10.0
+and net11.0.
+- Opening on the matching preset, with its values.
+- Opening on Cron for other expressions.
+- Switching tabs and arrow keys.
+- A custom expression shown on Simple.
+- Invalid cron and unknown time zone, reported on their inputs and not saved.
+- Zone suggestions and the daylight-saving note.
+- The preview following presets and zones.
+- Saving, including back to the code schedule, unchanged, and a refusal.
+- Reset, and when it's offered.
+- Cancel, Escape, the focus guards, and focus returning to the opener.
+- No editor for jobs without a schedule.
+- Preset matching and building.

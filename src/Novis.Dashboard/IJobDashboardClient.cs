@@ -25,6 +25,18 @@ public interface IJobDashboardClient
     /// <summary>The next occurrences of a schedule, computed as the scheduler does.</summary>
     Task<SchedulePreview> PreviewScheduleAsync(string cron, string? timeZoneId, int count, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The time zone ids the scheduler knows, as suggestions for the schedule editor. Other ids the
+    /// scheduler accepts (any IANA id on Windows, for example) can still be typed.
+    /// </summary>
+    Task<IReadOnlyList<string>> GetTimeZoneIdsAsync(CancellationToken cancellationToken);
+
+    /// <summary>Overrides a recurring job's schedule; see <see cref="IJobManager.SetScheduleAsync"/>.</summary>
+    Task<ScheduleChangeResult> SetScheduleAsync(string jobName, string? cron, string? timeZoneId, CancellationToken cancellationToken);
+
+    /// <summary>Removes a job's schedule override; see <see cref="IJobManager.ResetScheduleAsync"/>.</summary>
+    Task<ScheduleChangeResult> ResetScheduleAsync(string jobName, CancellationToken cancellationToken);
+
     /// <summary>Enqueues a run now.</summary>
     Task<TriggerResult> TriggerAsync(string jobName, CancellationToken cancellationToken);
 

@@ -44,6 +44,7 @@ public static class NovisDashboardExtensions
         services.TryAddScoped<IJobDashboardClient, InProcessDashboardClient>();
         services.TryAddScoped<DashboardData>();
         services.TryAddScoped<LiveStatus>();
+        services.TryAddScoped<DialogState>();
         return services;
     }
 

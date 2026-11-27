@@ -48,8 +48,8 @@ internal sealed class DashboardFormat(TimeZoneInfo timeZone)
         return span.Hours == 0 ? $"{span.Days} d" : $"{span.Days} d {span.Hours} h";
     }
 
-    /// <summary>"Today 09:00", "Yesterday 23:15", "Tomorrow 07:00", or "26 Nov 09:00".</summary>
-    public string Day(DateTimeOffset when, DateTimeOffset now, bool seconds = false)
+    /// <summary>"Today 09:00", "Yesterday 23:15", "Tomorrow 07:00", or "26 Nov 09:00" ("Thu 26 Nov 09:00" with <paramref name="weekday"/>).</summary>
+    public string Day(DateTimeOffset when, DateTimeOffset now, bool seconds = false, bool weekday = false)
     {
         DateTime local = TimeZoneInfo.ConvertTime(when, TimeZone).DateTime;
         DateTime today = TimeZoneInfo.ConvertTime(now, TimeZone).Date;
@@ -59,7 +59,7 @@ internal sealed class DashboardFormat(TimeZoneInfo timeZone)
             0 => $"Today {time}",
             -1 => $"Yesterday {time}",
             1 => $"Tomorrow {time}",
-            _ => $"{local.ToString("d MMM", Culture)} {time}",
+            _ => $"{local.ToString(weekday ? "ddd d MMM" : "d MMM", Culture)} {time}",
         };
     }
 
