@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Novis.Samples.Worker": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

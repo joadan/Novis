@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <RootNamespace>Novis.EntityFrameworkCore</RootNamespace>
+    <Description>Novis stores on Entity Framework Core, so several processes share one database. Install a provider package with it: Novis.EntityFrameworkCore.SqlServer, .PostgreSql, or .Sqlite.</Description>
+    <!-- EF Core itself isn't AOT- or trim-safe; see docs/implementation-notes.md. Novis core stays clean. -->
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Novis\Novis.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Novis.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Novis.EntityFrameworkCore.SqlServer" />
+    <InternalsVisibleTo Include="Novis.EntityFrameworkCore.PostgreSql" />
+    <InternalsVisibleTo Include="Novis.EntityFrameworkCore.Sqlite" />
+  </ItemGroup>
+
+</Project>

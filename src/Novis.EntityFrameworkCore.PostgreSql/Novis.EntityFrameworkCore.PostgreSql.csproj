@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <RootNamespace>Novis.EntityFrameworkCore.PostgreSql</RootNamespace>
+    <Description>Novis's EF Core store on PostgreSQL, with its migrations.</Description>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Novis.EntityFrameworkCore\Novis.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+
+</Project>
