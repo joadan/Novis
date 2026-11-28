@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 
 using Microsoft.AspNetCore.Http;
 
-namespace Novis.Dashboard.Hosting;
+namespace Novis.Dashboard.Server.Hosting;
 
 /// <summary>The dashboard's stylesheet, embedded in the assembly and served by the dashboard itself.</summary>
 internal static class DashboardAssets
@@ -11,7 +11,7 @@ internal static class DashboardAssets
 
     private static readonly Lazy<(byte[] Content, string ETag)> Stylesheet = new(static () =>
     {
-        using Stream stream = typeof(DashboardAssets).Assembly.GetManifestResourceStream("Novis.Dashboard.novis-dashboard.css")
+        using Stream stream = typeof(DashboardAssets).Assembly.GetManifestResourceStream("Novis.Dashboard.Server.novis-dashboard.css")
             ?? throw new InvalidOperationException("The dashboard stylesheet is missing from the assembly.");
         using MemoryStream buffer = new();
         stream.CopyTo(buffer);

@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Novis.Dashboard.Tests;
+namespace Novis.Dashboard.Server.Tests;
 
 /// <summary>The dashboard in a real host on a free port: base path, stylesheet, and access rules.</summary>
 public sealed class HostingTests

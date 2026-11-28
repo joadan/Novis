@@ -499,7 +499,15 @@ Tests (12 new, 102 in all, each on net10.0 and net11.0):
 
 ## Dashboard, first version (branch `dashboard`)
 
-`Novis.Dashboard`, a Razor class library with a Blazor Server dashboard: the overview and job
+**Package name: `Novis.Dashboard.Server`, not `Novis.Dashboard` as in Design.md** (renamed on branch
+`rename-dashboard-server`, before anything was published). The name says which host the package is
+for. The planned WASM shell can then be `Novis.Dashboard.WebAssembly`, and the shared pages
+`Novis.Dashboard.Components`, matching ASP.NET Core's `Components.WebAssembly` /
+`Components.WebAssembly.Server`. The namespace follows the package name, as the EF provider packages
+do. The pages and `IJobDashboardClient` stay in this package until the WASM work needs them shared;
+moving them then will change their namespace once more.
+
+`Novis.Dashboard.Server`, a Razor class library with a Blazor Server dashboard: the overview and job
 pages from the approved design, pause and resume, Run now, Cancel run, and Remove job, all live.
 **The schedule editor is left for the next PR**, to keep this one reviewable; its back end
 (`SetScheduleAsync`, `PreviewSchedule`) is already merged.
@@ -513,7 +521,7 @@ pages from the approved design, pause and resume, Run now, Cancel run, and Remov
   base path is configurable, and the dashboard's CSS can't leak into the host.
 - **Blazor's framework script.** `_framework/blazor.web.js` comes from the host's static web
   assets, which the SDK only includes for projects it sees as Blazor apps. The package ships
-  `buildTransitive/Novis.Dashboard.props`, which sets `RequiresAspNetWebAssets=true` for the
+  `buildTransitive/Novis.Dashboard.Server.props`, which sets `RequiresAspNetWebAssets=true` for the
   installing app. A project reference must import that file (the sample does). If the host has no
   static-assets manifest, the pages still render but can't go live, and a startup warning says
   why: the dashboard skips `MapStaticAssets` instead of crashing the host.
@@ -582,7 +590,7 @@ can apply the same rule on the server later. Exception type and message are alwa
 - **"Last 24 hours"** is fixed; the design's period button isn't there yet.
 - **`Tone` and `RunBar` are public** because Razor components (always public) take them as
   parameters. They're hidden from IntelliSense and aren't supported API.
-- **Blazor Server isn't AOT-compatible**, so `Novis.Dashboard` sets `IsAotCompatible=false`. The
+- **Blazor Server isn't AOT-compatible**, so `Novis.Dashboard.Server` sets `IsAotCompatible=false`. The
   core `Novis` package stays AOT-compatible.
 
 **Sample.** `samples/Novis.Samples.Dashboard` runs all roles in one process on the in-memory store,
@@ -599,7 +607,7 @@ once the EF Core adapter exists.
 - Reviewing the dark theme.
 - The HTTP endpoints, typed client, and WASM shell (layers 2 and 3).
 
-Tests: `tests/Novis.Dashboard.Tests`, 50 tests, each on net10.0 and net11.0.
+Tests: `tests/Novis.Dashboard.Server.Tests`, 50 tests, each on net10.0 and net11.0.
 - **bUnit, overview:** figures and the 24-hour window, the jobs table (plain-words schedule,
   "edited" tag, next run, strip, status), the pause switch and its ARIA state, filter tabs and
   search, "Needs attention" with Remove, and running progress.

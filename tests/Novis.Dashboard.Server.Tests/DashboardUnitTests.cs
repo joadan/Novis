@@ -7,12 +7,12 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
-using Novis.Dashboard.Client;
-using Novis.Dashboard.Formatting;
-using Novis.Dashboard.Hosting;
+using Novis.Dashboard.Server.Client;
+using Novis.Dashboard.Server.Formatting;
+using Novis.Dashboard.Server.Hosting;
 using Novis.Storage;
 
-namespace Novis.Dashboard.Tests;
+namespace Novis.Dashboard.Server.Tests;
 
 public sealed class CronTextTests
 {

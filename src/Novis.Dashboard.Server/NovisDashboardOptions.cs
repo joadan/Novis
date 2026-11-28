@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http;
 
-namespace Novis.Dashboard;
+namespace Novis.Dashboard.Server;
 
 /// <summary>Settings for the Novis dashboard.</summary>
 public sealed class NovisDashboardOptions

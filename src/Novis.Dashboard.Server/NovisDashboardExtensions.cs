@@ -6,11 +6,11 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using Novis.Dashboard.Client;
-using Novis.Dashboard.Components;
-using Novis.Dashboard.Hosting;
+using Novis.Dashboard.Server.Client;
+using Novis.Dashboard.Server.Components;
+using Novis.Dashboard.Server.Hosting;
 
-namespace Novis.Dashboard;
+namespace Novis.Dashboard.Server;
 
 /// <summary>Adds the Novis dashboard to an ASP.NET Core app.</summary>
 public static class NovisDashboardExtensions
@@ -70,7 +70,7 @@ public static class NovisDashboardExtensions
         bool hasStaticAssets = File.Exists(Path.Combine(AppContext.BaseDirectory, $"{hostEnvironment.ApplicationName}.staticwebassets.endpoints.json"));
         if (!hasStaticAssets)
         {
-            DashboardLog.NoStaticAssets(app.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("Novis.Dashboard"), hostEnvironment.ApplicationName);
+            DashboardLog.NoStaticAssets(app.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("Novis.Dashboard.Server"), hostEnvironment.ApplicationName);
         }
 
         return app.Map(path, dashboard =>
@@ -107,6 +107,6 @@ public static class NovisDashboardExtensions
 
 internal static partial class DashboardLog
 {
-    [LoggerMessage(3000, LogLevel.Warning, "No static web assets manifest found for {ApplicationName}, so the Novis dashboard can't load Blazor's script and its pages won't update live. Build the host with the Web SDK (Microsoft.NET.Sdk.Web) and RequiresAspNetWebAssets=true, which the Novis.Dashboard package sets.")]
+    [LoggerMessage(3000, LogLevel.Warning, "No static web assets manifest found for {ApplicationName}, so the Novis dashboard can't load Blazor's script and its pages won't update live. Build the host with the Web SDK (Microsoft.NET.Sdk.Web) and RequiresAspNetWebAssets=true, which the Novis.Dashboard.Server package sets.")]
     public static partial void NoStaticAssets(ILogger logger, string applicationName);
 }

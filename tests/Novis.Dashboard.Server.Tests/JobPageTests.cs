@@ -6,10 +6,10 @@ using Microsoft.AspNetCore.Components;
 
 using Microsoft.Extensions.Logging;
 
-using Novis.Dashboard.Components;
-using Novis.Dashboard.Components.Pages;
+using Novis.Dashboard.Server.Components;
+using Novis.Dashboard.Server.Components.Pages;
 
-namespace Novis.Dashboard.Tests;
+namespace Novis.Dashboard.Server.Tests;
 
 public sealed class JobPageTests : DashboardTestContext
 {

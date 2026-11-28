@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Options;
 
-using Novis.Dashboard.Formatting;
+using Novis.Dashboard.Server.Formatting;
 
-namespace Novis.Dashboard.Components;
+namespace Novis.Dashboard.Server.Components;
 
 /// <summary>
 /// Base for pages that stay current without a refresh. Once interactive, a page:

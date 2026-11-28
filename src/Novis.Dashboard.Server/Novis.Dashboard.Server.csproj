@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
-    <RootNamespace>Novis.Dashboard</RootNamespace>
+    <RootNamespace>Novis.Dashboard.Server</RootNamespace>
     <Description>Blazor Server dashboard for Novis: live job status, run output, and commands.</Description>
     <!-- Blazor Server isn't trimming- or AOT-compatible; the core Novis package stays so. -->
     <IsAotCompatible>false</IsAotCompatible>
@@ -18,16 +18,16 @@
 
   <ItemGroup>
     <!-- Served by the dashboard itself, so the package needs no static-asset setup in the host. -->
-    <EmbeddedResource Include="Assets\novis-dashboard.css" LogicalName="Novis.Dashboard.novis-dashboard.css" />
+    <EmbeddedResource Include="Assets\novis-dashboard.css" LogicalName="Novis.Dashboard.Server.novis-dashboard.css" />
   </ItemGroup>
 
   <ItemGroup>
     <!-- Applies to the app that installs the package (see the file). -->
-    <None Include="build\Novis.Dashboard.props" Pack="true" PackagePath="buildTransitive\Novis.Dashboard.props" />
+    <None Include="build\Novis.Dashboard.Server.props" Pack="true" PackagePath="buildTransitive\Novis.Dashboard.Server.props" />
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Novis.Dashboard.Tests" />
+    <InternalsVisibleTo Include="Novis.Dashboard.Server.Tests" />
   </ItemGroup>
 
 </Project>

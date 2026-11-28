@@ -5,9 +5,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
-using Novis.Dashboard.Components;
+using Novis.Dashboard.Server.Components;
 
-namespace Novis.Dashboard.Tests;
+namespace Novis.Dashboard.Server.Tests;
 
 /// <summary>A bUnit context with the dashboard's services over a <see cref="FakeDashboardClient"/>, at a fixed UTC time.</summary>
 public abstract class DashboardTestContext : BunitContext

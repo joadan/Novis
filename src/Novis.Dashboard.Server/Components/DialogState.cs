@@ -1,4 +1,4 @@
-namespace Novis.Dashboard.Components;
+namespace Novis.Dashboard.Server.Components;
 
 /// <summary>
 /// Whether a modal dialog is open in this circuit, so the layout can make the rest of the page

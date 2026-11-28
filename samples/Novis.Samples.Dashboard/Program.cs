@@ -1,5 +1,5 @@
 using Novis;
-using Novis.Dashboard;
+using Novis.Dashboard.Server;
 using Novis.Samples.Jobs;
 
 // One process with all roles (Scheduler, Worker, Dashboard) on the in-memory store: the quickest
