@@ -1,18 +1,24 @@
-@* A run's progress; indeterminate while the job hasn't reported a percentage. *@
-<div class="nv-progress">
-    <div class="nv-progress-track @(Large ? "nv-large" : null)" role="progressbar" aria-label="@Label"
-         aria-valuemin="0" aria-valuemax="100" aria-valuenow="@(Percent is { } p ? Math.Round(p) : null)">
-        @if (Percent is { } percent)
-        {
+@* A run's progress. Until the job reports a percentage the bar is a slim moving stripe with no value,
+   so it can't be read as "nearly done". *@
+@if (Percent is { } percent)
+{
+    <div class="nv-progress">
+        <div class="nv-progress-track @(Large ? "nv-large" : null)" role="progressbar" aria-label="@Label"
+             aria-valuemin="0" aria-valuemax="100" aria-valuenow="@Math.Round(percent)">
             <div class="nv-progress-fill" style="width: @(percent.ToString("0.#", CultureInfo.InvariantCulture))%"></div>
-        }
-        else
-        {
-            <div class="nv-progress-fill nv-indeterminate"></div>
-        }
+        </div>
+        <span class="nv-progress-value">@($"{Math.Floor(percent).ToString(CultureInfo.InvariantCulture)}%")</span>
     </div>
-    <span class="nv-progress-value">@(Percent is { } value ? $"{Math.Floor(value).ToString(CultureInfo.InvariantCulture)}%" : "–")</span>
-</div>
+}
+else
+{
+    <div class="nv-progress">
+        @* No aria-valuenow: an indeterminate progressbar. *@
+        <div class="nv-progress-track nv-indeterminate" role="progressbar" aria-label="@Label" aria-valuetext="No progress reported yet">
+            <div class="nv-progress-stripe"></div>
+        </div>
+    </div>
+}
 
 @code {
     [Parameter] public double? Percent { get; set; }

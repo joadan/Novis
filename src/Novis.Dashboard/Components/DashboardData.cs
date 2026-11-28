@@ -64,7 +64,8 @@ internal sealed record JobPageModel(
     JobRow Row,
     JobRun? Pending,
     IReadOnlyList<JobRunRecord> History,
-    IReadOnlyList<DateTimeOffset> NextRuns);
+    IReadOnlyList<DateTimeOffset> NextRuns,
+    IReadOnlyList<JobRun> ActiveRuns);
 
 /// <summary>Loads what the pages show, through <see cref="IJobDashboardClient"/>.</summary>
 internal sealed class DashboardData(IJobDashboardClient client, TimeProvider time)
@@ -127,7 +128,8 @@ internal sealed class DashboardData(IJobDashboardClient client, TimeProvider tim
             Row(job, [.. history.Take(StripLength)], active),
             active.FirstOrDefault(r => r.Status == JobRunStatus.Pending),
             history,
-            nextRuns);
+            nextRuns,
+            active);
     }
 
     /// <summary>Builds a job's row: its status, recent-runs strip, and failure streak.</summary>

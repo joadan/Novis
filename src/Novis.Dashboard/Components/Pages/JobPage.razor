@@ -273,6 +273,7 @@
 
 @code {
     private const int MaxLines = 500;
+    private const string RunQueued = "Run queued.";
 
     private JobPageModel? _model;
     private bool _notFound;
@@ -280,6 +281,7 @@
     private string? _notice;
     private readonly List<JobRunOutput> _lines = [];
     private Guid? _followedRun;
+    private Guid? _queuedRun;
     private long _afterSequence;
     private JobRunOutput? _progress;
     private bool _editing;
@@ -300,6 +302,7 @@
     {
         _model = await Data.LoadJobAsync(Name, cancellationToken);
         _notFound = _model is null;
+        ClearQueuedNoticeOnceStarted();
         await FollowOutputAsync(cancellationToken);
     }
 
@@ -343,6 +346,28 @@
         if (_lines.Count > MaxLines)
         {
             _lines.RemoveRange(0, _lines.Count - MaxLines);
+        }
+    }
+
+    /// <summary>
+    /// "Run queued." is true only while the run waits. Once it has started (the live card takes over) or
+    /// already finished (it's in Recent runs), the notice goes. The RunStarted and RunCompleted events
+    /// reload the page, so this happens within a second.
+    /// </summary>
+    private void ClearQueuedNoticeOnceStarted()
+    {
+        if (_queuedRun is not { } runId || _model is not { } model)
+        {
+            return;
+        }
+
+        if (!model.ActiveRuns.Any(r => r.Id == runId && r.Status == JobRunStatus.Pending))
+        {
+            _queuedRun = null;
+            if (string.Equals(_notice, RunQueued, StringComparison.Ordinal))
+            {
+                _notice = null; // a later notice (Cancellation requested., say) stays
+            }
         }
     }
 
@@ -431,9 +456,10 @@
         await CommandAsync(async () =>
         {
             TriggerResult result = await Client.TriggerAsync(Name, PageToken);
+            _queuedRun = result.Result == EnqueueResult.Enqueued ? result.RunId : null;
             _notice = result.Result switch
             {
-                EnqueueResult.Enqueued => "Run queued.",
+                EnqueueResult.Enqueued => RunQueued,
                 EnqueueResult.AlreadyActive => "A run is already queued or running; this job doesn't overlap.",
                 EnqueueResult.NoWorker => "No worker can run this job right now.",
                 _ => "This job no longer exists.",
