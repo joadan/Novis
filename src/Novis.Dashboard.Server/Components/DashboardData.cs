@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Novis.Dashboard.Components;
+namespace Novis.Dashboard.Server.Components;
 
 /// <summary>The color family of a status: maps to the status tokens in the stylesheet. Not supported API.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]

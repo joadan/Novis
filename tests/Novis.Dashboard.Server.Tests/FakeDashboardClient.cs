@@ -3,7 +3,7 @@ using System.Threading.Channels;
 
 using Cronos;
 
-namespace Novis.Dashboard.Tests;
+namespace Novis.Dashboard.Server.Tests;
 
 /// <summary>An <see cref="IJobDashboardClient"/> over in-memory lists that records the commands it gets.</summary>
 internal sealed class FakeDashboardClient : IJobDashboardClient

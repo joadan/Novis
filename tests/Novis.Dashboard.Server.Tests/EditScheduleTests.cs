@@ -6,11 +6,11 @@ using Bunit;
 
 using Microsoft.AspNetCore.Components;
 
-using Novis.Dashboard.Components;
-using Novis.Dashboard.Components.Pages;
-using Novis.Dashboard.Components.Shared;
+using Novis.Dashboard.Server.Components;
+using Novis.Dashboard.Server.Components.Pages;
+using Novis.Dashboard.Server.Components.Shared;
 
-namespace Novis.Dashboard.Tests;
+namespace Novis.Dashboard.Server.Tests;
 
 /// <summary>The Edit schedule panel, opened from the job page.</summary>
 public sealed class EditScheduleTests : DashboardTestContext

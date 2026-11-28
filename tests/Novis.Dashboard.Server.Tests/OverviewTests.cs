@@ -5,9 +5,9 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
-using Novis.Dashboard.Components.Pages;
+using Novis.Dashboard.Server.Components.Pages;
 
-namespace Novis.Dashboard.Tests;
+namespace Novis.Dashboard.Server.Tests;
 
 public sealed class OverviewTests : DashboardTestContext
 {

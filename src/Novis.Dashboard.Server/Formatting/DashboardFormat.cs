@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Novis.Dashboard.Formatting;
+namespace Novis.Dashboard.Server.Formatting;
 
 /// <summary>Text for times, durations, and counts, in the dashboard's display time zone.</summary>
 internal sealed class DashboardFormat(TimeZoneInfo timeZone)

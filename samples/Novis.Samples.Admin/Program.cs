@@ -1,5 +1,5 @@
 using Novis;
-using Novis.Dashboard;
+using Novis.Dashboard.Server;
 
 // The admin app of the two-process setup: only the Dashboard role, and none of the jobs. Everything
 // it shows and every command it gives goes through the database it shares with the worker service

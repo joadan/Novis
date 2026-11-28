@@ -3,7 +3,7 @@ using Microsoft.Extensions.Options;
 
 using Novis.Storage;
 
-namespace Novis.Dashboard.Client;
+namespace Novis.Dashboard.Server.Client;
 
 /// <summary>
 /// The <see cref="IJobDashboardClient"/> for a dashboard hosted next to the store: calls the

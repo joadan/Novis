@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-namespace Novis.Dashboard.Hosting;
+namespace Novis.Dashboard.Server.Hosting;
 
 /// <summary>
 /// Decides who may see the dashboard: <see cref="NovisDashboardOptions.Authorize"/>, else

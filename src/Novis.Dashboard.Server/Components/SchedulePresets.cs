@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Novis.Dashboard.Components;
+namespace Novis.Dashboard.Server.Components;
 
 /// <summary>The schedule editor's presets.</summary>
 internal enum PresetKind

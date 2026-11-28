@@ -1,4 +1,4 @@
-namespace Novis.Dashboard;
+namespace Novis.Dashboard.Server;
 
 /// <summary>
 /// Everything the dashboard's components read and do. The in-process implementation goes straight to

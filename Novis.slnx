@@ -1,7 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Novis/Novis.csproj" />
-    <Project Path="src/Novis.Dashboard/Novis.Dashboard.csproj" />
+    <Project Path="src/Novis.Dashboard.Server/Novis.Dashboard.Server.csproj" />
     <Project Path="src/Novis.EntityFrameworkCore/Novis.EntityFrameworkCore.csproj" />
     <Project Path="src/Novis.EntityFrameworkCore.PostgreSql/Novis.EntityFrameworkCore.PostgreSql.csproj" />
     <Project Path="src/Novis.EntityFrameworkCore.Sqlite/Novis.EntityFrameworkCore.Sqlite.csproj" />
@@ -10,7 +10,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Novis.Storage.Contracts/Novis.Storage.Contracts.csproj" />
     <Project Path="tests/Novis.Tests/Novis.Tests.csproj" />
-    <Project Path="tests/Novis.Dashboard.Tests/Novis.Dashboard.Tests.csproj" />
+    <Project Path="tests/Novis.Dashboard.Server.Tests/Novis.Dashboard.Server.Tests.csproj" />
     <Project Path="tests/Novis.EntityFrameworkCore.Tests/Novis.EntityFrameworkCore.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">

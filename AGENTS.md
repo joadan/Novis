@@ -8,7 +8,7 @@ before adding or changing features. Record where the code differs from it in
 
 Early design. Core contracts are in `src/Novis`, with an in-memory store
 (`Novis.Storage.InMemory`), and the Scheduler and Worker roles wired up through `AddNovis`. The
-Blazor Server dashboard is in `src/Novis.Dashboard`; run `samples/Novis.Samples.Dashboard` to see it.
+Blazor Server dashboard is in `src/Novis.Dashboard.Server`; run `samples/Novis.Samples.Dashboard` to see it.
 The EF Core stores are in `src/Novis.EntityFrameworkCore` plus one package per provider (`.SqlServer`,
 `.PostgreSql`, `.Sqlite`); `pwsh samples/run-two-process.ps1` runs a worker service and an admin app on
 one database. Store behaviour is pinned by the contract suites in `tests/Novis.Storage.Contracts`; the
