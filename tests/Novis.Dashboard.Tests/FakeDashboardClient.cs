@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Threading.Channels;
 
 using Cronos;
 
@@ -8,6 +9,8 @@ namespace Novis.Dashboard.Tests;
 internal sealed class FakeDashboardClient : IJobDashboardClient
 {
     public List<JobSummary> Jobs { get; } = [];
+    private readonly Channel<JobEvent> _events = Channel.CreateUnbounded<JobEvent>();
+
     public List<JobRun> ActiveRuns { get; } = [];
     public List<JobRunRecord> History { get; } = [];
     public List<JobServer> Servers { get; } = [];
@@ -90,7 +93,24 @@ internal sealed class FakeDashboardClient : IJobDashboardClient
     public Task<TriggerResult> TriggerAsync(string jobName, CancellationToken cancellationToken)
     {
         Commands.Add($"trigger {jobName}");
-        return Task.FromResult(new TriggerResult(TriggerResult, TriggerResult == EnqueueResult.Enqueued ? Guid.NewGuid() : null));
+        if (TriggerResult != EnqueueResult.Enqueued)
+        {
+            return Task.FromResult(new TriggerResult(TriggerResult, null));
+        }
+
+        // Like a store: the triggered run waits on its queue until a worker claims it.
+        JobRun run = new()
+        {
+            Id = Guid.NewGuid(),
+            JobName = jobName,
+            Queue = "default",
+            Trigger = JobRunTrigger.Manual,
+            ScheduledFor = Now,
+            EnqueuedAt = Now,
+            DueAt = Now,
+        };
+        ActiveRuns.Add(run);
+        return Task.FromResult(new TriggerResult(TriggerResult, run.Id));
     }
 
     public Task<bool> PauseAsync(string jobName, CancellationToken cancellationToken) => SetPaused(jobName, true);
@@ -110,10 +130,15 @@ internal sealed class FakeDashboardClient : IJobDashboardClient
         return Task.FromResult(true);
     }
 
+    /// <summary>Delivers an event to the pages subscribed through <see cref="SubscribeAsync"/>.</summary>
+    public void Publish(JobEvent jobEvent) => _events.Writer.TryWrite(jobEvent);
+
     public async IAsyncEnumerable<JobEvent> SubscribeAsync(long? afterPosition, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await Task.Delay(Timeout.Infinite, cancellationToken);
-        yield break;
+        await foreach (JobEvent jobEvent in _events.Reader.ReadAllAsync(cancellationToken))
+        {
+            yield return jobEvent;
+        }
     }
 
     private Task<bool> SetPaused(string jobName, bool paused)

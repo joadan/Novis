@@ -157,10 +157,16 @@
 .nv-progress-track { flex: 1; height: 8px; border-radius: 999px; background: var(--nv-running-track); overflow: hidden; }
 .nv-progress-track.nv-large { height: 10px; }
 .nv-progress-fill { height: 100%; border-radius: 999px; background: var(--nv-running-mark); transition: width .4s ease; }
-.nv-progress-fill.nv-indeterminate { width: 30%; animation: nv-slide 1.4s ease-in-out infinite; }
+/* Unknown progress: a slim track with a short moving stripe and no value, never a partly filled bar. */
+.nv-progress-track.nv-indeterminate { height: 3px; position: relative; }
+.nv-progress-stripe { position: absolute; inset: 0 auto 0 0; width: 25%; border-radius: 999px; background: var(--nv-running-mark); animation: nv-slide 1.4s ease-in-out infinite; }
 .nv-progress-value { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--nv-running); min-width: 40px; text-align: right; font-size: 13px; }
-@keyframes nv-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
-@media (prefers-reduced-motion: reduce) { .nv-progress-fill { transition: none; } .nv-progress-fill.nv-indeterminate { animation: none; width: 100%; opacity: .4; } }
+@keyframes nv-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(400%); } }
+@media (prefers-reduced-motion: reduce) {
+    .nv-progress-fill { transition: none; }
+    /* Still, and dashed across the track, so it doesn't read as a filled bar. */
+    .nv-progress-stripe { animation: none; width: 100%; border-radius: 0; opacity: .6; background: repeating-linear-gradient(90deg, var(--nv-running-mark) 0 6px, transparent 6px 12px); }
+}
 
 /* ---- Overview ---------------------------------------------------------------------------- */
 

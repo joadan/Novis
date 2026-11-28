@@ -2,8 +2,11 @@ using AngleSharp.Dom;
 
 using Bunit;
 
+using Microsoft.AspNetCore.Components;
+
 using Microsoft.Extensions.Logging;
 
+using Novis.Dashboard.Components;
 using Novis.Dashboard.Components.Pages;
 
 namespace Novis.Dashboard.Tests;
@@ -44,6 +47,101 @@ public sealed class JobPageTests : DashboardTestContext
         page.WaitForAssertion(() => Assert.Contains(message, page.Find("[role=status].nv-notice").TextContent));
         Assert.Equal(["trigger rebuild-search-index"], Client.Commands);
         Assert.DoesNotContain("Pause scheduling", page.Markup); // a job without a schedule has nothing to pause
+    }
+
+    [Fact]
+    public async Task Run_queued_notice_goes_once_the_run_starts()
+    {
+        Client.Jobs.Add(Job("rebuild-search-index", cron: null));
+        IRenderedComponent<JobPage> page = RenderLiveJob("rebuild-search-index");
+
+        ClickRunNow(page);
+        page.WaitForAssertion(() => Assert.Equal("Run queued.", page.Find(".nv-notice").TextContent));
+
+        // While the run waits, the notice is still true.
+        await TickAsync(page, () => Assert.NotEmpty(page.FindAll("[aria-label='Queued run']")));
+        Assert.Equal("Run queued.", page.Find(".nv-notice").TextContent);
+
+        // A worker claims it: the live card takes over and the notice goes.
+        JobRun queued = Assert.Single(Client.ActiveRuns);
+        Client.ActiveRuns[0] = queued with { Status = JobRunStatus.Running, Attempt = 1, WorkerId = "worker-a", StartedAt = Now };
+        Client.Publish(Event(JobEventKind.RunStarted, queued));
+
+        await TickAsync(page, () => Assert.NotEmpty(page.FindAll(".nv-live-card")));
+        Assert.Empty(page.FindAll(".nv-notice"));
+    }
+
+    [Fact]
+    public async Task Run_queued_notice_goes_when_the_run_finished_unseen()
+    {
+        // A short run can start and finish between two reloads; the page never sees it running.
+        Client.Jobs.Add(Job("rebuild-search-index", cron: null));
+        IRenderedComponent<JobPage> page = RenderLiveJob("rebuild-search-index");
+
+        ClickRunNow(page);
+        page.WaitForAssertion(() => Assert.Equal("Run queued.", page.Find(".nv-notice").TextContent));
+
+        JobRun queued = Assert.Single(Client.ActiveRuns);
+        Client.ActiveRuns.Clear();
+        Client.History.Add(Record("rebuild-search-index", JobRunOutcome.Succeeded, TimeSpan.Zero) with { RunId = queued.Id });
+        Client.Publish(Event(JobEventKind.RunCompleted, queued));
+
+        await TickAsync(page, () => Assert.Empty(page.FindAll(".nv-notice")));
+        Assert.Single(page.FindAll(".nv-runs-table tbody tr"));
+    }
+
+    [Fact]
+    public async Task Other_notices_stay_when_the_queued_run_moves_on()
+    {
+        Client.Jobs.Add(Job("rebuild-search-index", cron: null));
+        IRenderedComponent<JobPage> page = RenderLiveJob("rebuild-search-index");
+
+        ClickRunNow(page);
+        page.WaitForAssertion(() => Assert.NotEmpty(page.FindAll("[aria-label='Queued run'] button")));
+        page.Find("[aria-label='Queued run'] button").Click();
+        page.WaitForAssertion(() => Assert.Equal("Cancellation requested.", page.Find(".nv-notice").TextContent));
+
+        JobRun queued = Assert.Single(Client.ActiveRuns);
+        Client.ActiveRuns.Clear();
+        Client.Publish(Event(JobEventKind.RunCompleted, queued));
+
+        await TickAsync(page, () => Assert.Empty(page.FindAll("[aria-label='Queued run']")));
+        Assert.Equal("Cancellation requested.", page.Find(".nv-notice").TextContent);
+    }
+
+    [Fact]
+    public void Run_without_reported_progress_shows_an_indeterminate_stripe_without_a_value()
+    {
+        Client.Jobs.Add(Job("rebuild-search-index", cron: null));
+        Client.ActiveRuns.Add(Running("rebuild-search-index"));
+
+        IRenderedComponent<JobPage> page = RenderJob("rebuild-search-index");
+
+        IElement bar = page.Find(".nv-live-card [role=progressbar]");
+        Assert.Contains("nv-indeterminate", bar.ClassList);
+        Assert.False(bar.HasAttribute("aria-valuenow"));
+        Assert.Equal("No progress reported yet", bar.GetAttribute("aria-valuetext"));
+        Assert.NotNull(bar.QuerySelector(".nv-progress-stripe"));
+        Assert.Null(bar.QuerySelector(".nv-progress-fill"));
+        Assert.Empty(page.FindAll(".nv-progress-value"));
+        Assert.DoesNotContain("–", page.Find(".nv-live-card").TextContent);
+    }
+
+    [Fact]
+    public void Reported_progress_shows_a_filled_bar_with_its_percentage()
+    {
+        JobRun run = Running("rebuild-search-index");
+        Client.Jobs.Add(Job("rebuild-search-index", cron: null));
+        Client.ActiveRuns.Add(run);
+        Client.Output.Add(new JobRunOutput { Sequence = 1, RunId = run.Id, Attempt = 1, Timestamp = Now, Kind = JobRunOutputKind.Progress, Percent = 37.6 });
+
+        IRenderedComponent<JobPage> page = RenderJob("rebuild-search-index");
+
+        IElement bar = page.Find(".nv-live-card [role=progressbar]");
+        Assert.DoesNotContain("nv-indeterminate", bar.ClassList);
+        Assert.Equal("38", bar.GetAttribute("aria-valuenow"));
+        Assert.Equal("width: 37.6%", bar.QuerySelector(".nv-progress-fill")!.GetAttribute("style"));
+        Assert.Equal("37%", page.Find(".nv-progress-value").TextContent);
     }
 
     [Fact]
@@ -123,6 +221,48 @@ public sealed class JobPageTests : DashboardTestContext
 
     private IRenderedComponent<JobPage> RenderJob(string name) =>
         Render<JobPage>(parameters => parameters.Add(p => p.Name, name));
+
+    /// <summary>Renders the page interactive, so it follows events and ticks with <see cref="DashboardTestContext.Time"/>.</summary>
+    private IRenderedComponent<JobPage> RenderLiveJob(string name)
+    {
+        Renderer.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
+        return RenderJob(name);
+    }
+
+    private static void ClickRunNow(IRenderedComponent<JobPage> page) =>
+        page.FindAll(".nv-actions button").Single(b => b.TextContent.Contains("Run now", StringComparison.Ordinal)).Click();
+
+    /// <summary>
+    /// Moves the clock one second at a time (the page's tick) until <paramref name="assertion"/> passes.
+    /// An event marks the page for a reload on the next tick; without one it reloads only every 2 s.
+    /// </summary>
+    private async Task TickAsync(IRenderedComponent<JobPage> page, Action assertion)
+    {
+        for (int i = 0; i < 50; i++)
+        {
+            Time.Advance(LivePage.Tick);
+            await Task.Delay(20, Xunit.TestContext.Current.CancellationToken);
+            try
+            {
+                page.WaitForAssertion(assertion, TimeSpan.FromMilliseconds(100));
+                return;
+            }
+            catch (Bunit.Extensions.WaitForHelpers.WaitForFailedException)
+            {
+            }
+        }
+
+        assertion();
+    }
+
+    private static JobEvent Event(JobEventKind kind, JobRun run) => new()
+    {
+        Position = 1,
+        Kind = kind,
+        Timestamp = Now,
+        JobName = run.JobName,
+        RunId = run.Id,
+    };
 
     private static JobRunOutput Line(JobRun run, long sequence, string message, LogLevel level = LogLevel.Information, int attempt = 2) => new()
     {
