@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <RootNamespace>Novis.AspNetCore</RootNamespace>
+    <Description>HTTP endpoints for Novis: query jobs and runs, send commands, and follow events over server-sent events. Minimal APIs, OpenAPI metadata, trimming- and AOT-compatible.</Description>
+    <!-- Compile-time request delegates instead of reflection, so the endpoints work with Native AOT. -->
+    <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Novis\Novis.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Novis.AspNetCore.Tests" />
+  </ItemGroup>
+
+</Project>

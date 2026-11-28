@@ -4,6 +4,7 @@
 |---|---|
 | [Novis.Samples.Dashboard](Novis.Samples.Dashboard/README.md) | Every role in one process on the in-memory store, with the dashboard. The quickest look. |
 | Novis.Samples.Worker and Novis.Samples.Admin | The production shape: a worker service and an admin app as two processes sharing one database. |
+| Novis.Samples.ApiClient | A console app that runs a job through the HTTP API with `Novis.Client` and follows it to the end. |
 | Novis.Samples.Jobs | The sample jobs, used by the dashboard sample and the worker. |
 
 ## Two processes, one database
@@ -24,7 +25,7 @@ changes.
 | Process | Roles | Has the jobs | Novis calls |
 |---|---|---|---|
 | `Novis.Samples.Worker` (worker service) | `Scheduler \| Worker` | yes | `AddNovis(n => n.UseSqliteStore(...).AddSampleJobs())` |
-| `Novis.Samples.Admin` (web app) | `Dashboard` | no | `AddNovis(n => n.UseSqliteStore(...))`, `AddNovisDashboard()`, `MapNovisDashboard("/novis")` |
+| `Novis.Samples.Admin` (web app) | `Dashboard` | no | `AddNovis(n => n.UseSqliteStore(...))`, `AddNovisDashboard()`, `MapNovisDashboard("/novis")`, `MapNovisApi("/novis/api")` |
 
 Everything the admin app shows comes from the database: the worker publishes its job definitions
 there, and runs, progress, output, and state changes reach the admin app through the event log.
@@ -40,3 +41,16 @@ dotnet run --project samples/Novis.Samples.Worker
 ```powershell
 dotnet run --project samples/Novis.Samples.Admin
 ```
+
+## The HTTP API
+
+The admin app also maps the HTTP API at <http://localhost:5190/novis/api> (try
+<http://localhost:5190/novis/api/jobs>). With the two processes running, in another terminal:
+
+```powershell
+dotnet run --project samples/Novis.Samples.ApiClient
+```
+
+It lists the jobs, runs `rebuild-search-index` (or the job named as its first argument), prints the
+run's output and progress as it goes, and exits with 0 if the run succeeded. It references only
+`Novis.Client`: no store, no jobs. Set `NOVIS_API` to point it at another address.

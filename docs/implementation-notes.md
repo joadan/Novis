@@ -878,3 +878,132 @@ otherwise unchanged. See [samples/README.md](../samples/README.md).
   `Queue, JobName`) would let workers claim from a backlog of thousands of runs without reading
   them all.
 - A `modelBuilder.AddNovis()` for hosts that want Novis's tables in their own context (decision 1).
+
+## HTTP API and typed client (branch `http-api`)
+
+Design.md's layers 2 and 3: the in-process API (`IJobMonitor`, `IJobManager`, `IJobEventBus`) over
+HTTP, and a typed .NET client for it.
+
+**Packages.**
+- **`Novis.AspNetCore`** (new; Design.md has no package for the endpoints): `MapNovisApi(prefix)`
+  maps minimal API endpoints into a group and returns the `RouteGroupBuilder`, as Design.md says.
+  They can't live in `Novis`, which would then pull ASP.NET Core into every worker service, nor in
+  `Novis.Dashboard.Server`, since a host can want the API without the dashboard.
+- **`Novis.Client`** (Design.md's package): `INovisClient` / `NovisClient` over an `HttpClient`,
+  and `services.AddNovisClient(uri)`, which returns the `IHttpClientBuilder` for auth handlers and
+  resilience. It references `Novis` for the models, so callers get the same `JobSummary`, `JobRun`
+  and so on as in-process code.
+- **The JSON contract is in `Novis`:** `Novis.Http.NovisJsonContext` (source-generated, web defaults,
+  enums as strings) and `ScheduleChangeRequest`. Both sides use it, so they can't drift apart.
+- **Both packages are trimming- and AOT-compatible.** The endpoints use the request delegate
+  generator (`EnableRequestDelegateGenerator`) and source-generated JSON; the client parses events
+  with the in-box `SseParser`. This was checked with the AOT analyzers (no warnings), not with a
+  Native AOT publish, which needs the C++ build tools.
+
+**Endpoints** (under the prefix, `/novis/api` by default):
+
+| Endpoint | What it does |
+|---|---|
+| `GET jobs`, `GET jobs/{name}` | All jobs, or one (404 if unknown) |
+| `POST jobs/{name}/trigger` | Run now; the body says enqueued, already active, or no worker |
+| `POST jobs/{name}/pause`, `…/resume` | 204, or 404 |
+| `PUT jobs/{name}/schedule`, `DELETE jobs/{name}/schedule` | Set or reset the override |
+| `DELETE jobs/{name}` | Remove a job |
+| `GET runs?job=` | Active runs |
+| `POST runs/{id}/cancel` | 204, or 404 if no active run has that id |
+| `GET runs/{id}/output?after=&limit=` | Log lines and progress after a sequence number |
+| `GET history?job=&outcome=&from=&to=&pageSize=&continuationToken=` | A page of history |
+| `GET servers`, `GET timezones`, `GET schedules/preview?cron=&timeZone=&count=` | Servers, zone suggestions, a schedule preview |
+| `GET events` | Server-sent events (below) |
+
+**Decisions.**
+1. **Status codes:**
+   - An unknown job or run is 404 with problem details. Bad query parameters are 400 with problem
+     details.
+   - A command's business result is in the body, not the status: Run now answers 200 with
+     `TriggerResult` whether the run was enqueued, already active, or had no worker. Those are
+     answers, not failures.
+   - The exception is an invalid schedule change: 400 with the `ScheduleChangeResult` as the body,
+     so a generic HTTP caller sees it failed and the client still gets the reason.
+   - A body that isn't JSON is 415, from the `Accepts` metadata.
+2. **Responses are written with `NovisJsonContext`, not the host's JSON options.** A host that
+   changes its naming policy, for example, would otherwise break the client. The OpenAPI document
+   is generated from the host's options, so for such a host it shows different property names than
+   the API sends. That's acceptable: the client doesn't read the document.
+3. **Access:**
+   - The default is the dashboard's: anonymous callers only in Development, any authenticated caller
+     elsewhere. `NovisApiOptions.AllowAnonymous` changes it.
+   - The returned group takes `RequireAuthorization(policy)` and the rest. The host's policy runs
+     first, in the authorization middleware.
+   - Refusals use the host's challenge when it has an authentication scheme (so a bearer handler
+     adds `WWW-Authenticate`), else a bare 401.
+   - With cookie authentication, ASP.NET Core's default `SameSite=Lax` cookies aren't sent on
+     cross-site POST, PUT and DELETE, so the commands aren't open to CSRF. The API is still meant
+     mostly for token-authenticated callers.
+4. **Error details:** as in the dashboard, stack traces are left out unless
+   `NovisApiOptions.ShowErrorDetails` (default: Development only). The exception type and message
+   are always sent. The run's lease id (its fencing token) is never sent.
+5. **Events** use .NET 10's `TypedResults.ServerSentEvents`:
+   - Each event is its JSON, with the log position as the SSE `id`.
+   - `Last-Event-ID` (what a reconnecting `EventSource` sends) or `?after=` resumes after a
+     position. Without either, only new events are sent, as `IJobEventBus` does.
+   - A subscriber that falls too far behind gets the stream ended rather than an error, and resumes
+     from its last id.
+   - There's no keep-alive comment: `TypedResults.ServerSentEvents` can't write comments. A proxy
+     that cuts idle connections makes the client reconnect, which loses nothing.
+6. **The client:**
+   - It mirrors `IJobMonitor`/`IJobManager`: an unknown job is `null`, `false`, or a `JobNotFound`
+     result, not an exception. Other failures throw `HttpRequestException` with `StatusCode` set and
+     the problem's detail in the message.
+   - `SubscribeAsync` resumes a dropped stream with `Last-Event-ID`, waiting 1 s and then up to 30 s
+     while the server is away (unreachable or 5xx). It throws if the first connection fails, or on a
+     refusal such as 401, so a wrong address or an expired token shows instead of retrying forever.
+   - It takes the base address with or without a trailing slash.
+7. **Not `IJobMonitor`/`IJobManager` themselves:** `IJobMonitor.PreviewSchedule` is synchronous,
+   and output and time zones aren't on those interfaces, so the client has its own
+   `INovisClient`. It has the same shape as the dashboard's `IJobDashboardClient`, so the WASM shell
+   can adapt one to the other.
+8. **Job names containing `/`** can't be addressed: ASP.NET Core leaves `%2F` encoded in route
+   values. Job names come from code (`[RecurringJob(Name = …)]`), so this is noted rather than
+   worked around.
+
+**Sample.** The admin app (`samples/Novis.Samples.Admin`) maps the API at `/novis/api`.
+`samples/Novis.Samples.ApiClient` is a console app with only `Novis.Client`: it lists the jobs, runs
+one, prints its output and progress as they come, and exits 0 if it succeeded. I checked it against
+the two-process sample: a run in the worker process, followed through the admin app's API.
+
+**Tests:** `tests/Novis.AspNetCore.Tests`, 19 tests, each on net10.0 and net11.0. They use a real
+Kestrel host with all roles, the in-memory store, and jobs that log, report progress, wait to be
+released, or fail.
+- **Client:**
+  - lists jobs and gets one or `null`;
+  - Run now with live output, the event sequence (enqueued, started, completed, in log order) and
+    history;
+  - `AlreadyActive` while a run is going;
+  - cancelling a running run;
+  - unknown-job results for every command;
+  - pause, resume and remove;
+  - schedule changes (invalid cron, unknown time zone, not recurring, set, reset);
+  - previews and time zones;
+  - history filters and paging, and a bad continuation token;
+  - error details in Development and Production;
+  - servers;
+  - replaying events after a position.
+- **HTTP:**
+  - the wire format (camelCase and string enums even when the host's JSON options say otherwise);
+  - the SSE format (`data:` and `id:`);
+  - 401 for anonymous callers in Production, including the event stream;
+  - a host policy (401, 403, 200);
+  - `AllowAnonymous`;
+  - 400, 404 and 415 problem responses;
+  - the OpenAPI document lists all 16 operations with summaries, tags and 404 responses.
+- The test project uses `Microsoft.AspNetCore.OpenApi` 10.0.15 on net10.0 and 11.0.0 on net11.0,
+  because the generator must match the ASP.NET Core it runs on.
+
+**Not yet:**
+- The dashboard's HTTP `IJobDashboardClient` and the WASM shell (`Novis.Dashboard.WebAssembly`),
+  which can now be built on `Novis.Client`.
+- The time zone list and error-detail redaction are written twice, in the dashboard's in-process
+  client and in the endpoints. They could move into `Novis` when the WASM work touches both.
+- A `GET events/position` (or the position in a response header), so a client can start the stream
+  exactly where a snapshot it loaded ends. Today it reloads after subscribing, as the sample does.

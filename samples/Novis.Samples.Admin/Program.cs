@@ -16,7 +16,13 @@ builder.Services.Configure<NovisOptions>(o => o.Roles = NovisRoles.Dashboard);
 //   builder.Services.AddNovisDashboard(o => o.AuthorizationPolicy = "NovisAdmins");
 builder.Services.AddNovisDashboard();
 
+// The same data and commands over HTTP, for scripts and other services (see samples/Novis.Samples.ApiClient).
+// The same access rule applies; narrow it with the group, for example
+//   app.MapNovisApi("/novis/api").RequireAuthorization("NovisAdmins");
+builder.Services.AddNovisApi();
+
 WebApplication app = builder.Build();
 app.MapNovisDashboard("/novis");
+app.MapNovisApi("/novis/api");
 app.MapGet("/", () => Results.Redirect("/novis"));
 app.Run();

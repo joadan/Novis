@@ -11,6 +11,7 @@
   <!-- No reference to the jobs: the admin app learns them from the definitions workers publish. -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Novis\Novis.csproj" />
+    <ProjectReference Include="..\..\src\Novis.AspNetCore\Novis.AspNetCore.csproj" />
     <ProjectReference Include="..\..\src\Novis.Dashboard.Server\Novis.Dashboard.Server.csproj" />
     <ProjectReference Include="..\..\src\Novis.EntityFrameworkCore.Sqlite\Novis.EntityFrameworkCore.Sqlite.csproj" />
   </ItemGroup>
