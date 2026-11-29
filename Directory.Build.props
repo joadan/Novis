@@ -9,14 +9,45 @@
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
 
+  <!--
+    Versions come from version.json and the git height (Nerdbank.GitVersioning): "0.1-preview" gives
+    0.1.<height>-preview. See docs/releasing.md.
+  -->
+  <ItemGroup>
+    <PackageReference Include="Nerdbank.GitVersioning" Version="3.9.50" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- Deterministic paths in CI builds (GitHub Actions sets GITHUB_ACTIONS=true). -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
   <!-- Shipping libraries under src/ -->
   <PropertyGroup Condition="$(MSBuildProjectDirectory.Contains('$([System.IO.Path]::DirectorySeparatorChar)src$([System.IO.Path]::DirectorySeparatorChar)'))">
+    <NovisPackage>true</NovisPackage>
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
     <Authors>Joakim Dangården</Authors>
+    <Copyright>Copyright (c) 2026 Joakim Dangården</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://joadan.github.io/Novis/</PackageProjectUrl>
     <RepositoryUrl>https://github.com/joadan/Novis</RepositoryUrl>
-    <PackageProjectUrl>https://github.com/joadan/Novis</PackageProjectUrl>
+    <PackageTags>scheduler;cron;jobs;background-jobs;recurring-jobs;blazor;dashboard</PackageTags>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>https://github.com/joadan/Novis/blob/master/CHANGELOG.md</PackageReleaseNotes>
+
+    <!-- Symbols and Source Link, so users can step into Novis's code. -->
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(NovisPackage)' == 'true' And '$(IsPackable)' != 'false'">
+    <None Include="$(MSBuildThisFileDirectory)assets/icon.png" Pack="true" PackagePath="\" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)assets/nuget-readme.md" Pack="true" PackagePath="\README.md" Visible="false" />
+  </ItemGroup>
 
 </Project>
