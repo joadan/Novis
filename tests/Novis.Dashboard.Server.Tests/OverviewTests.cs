@@ -5,7 +5,7 @@ using Bunit;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
-using Novis.Dashboard.Server.Components.Pages;
+using Novis.Dashboard.Components.Pages;
 
 namespace Novis.Dashboard.Server.Tests;
 

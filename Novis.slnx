@@ -4,7 +4,10 @@
     <Project Path="src/Novis/Novis.csproj" />
     <Project Path="src/Novis.AspNetCore/Novis.AspNetCore.csproj" />
     <Project Path="src/Novis.Client/Novis.Client.csproj" />
+    <Project Path="src/Novis.Dashboard.Components/Novis.Dashboard.Components.csproj" />
     <Project Path="src/Novis.Dashboard.Server/Novis.Dashboard.Server.csproj" />
+    <Project Path="src/Novis.Dashboard.WebAssembly/Novis.Dashboard.WebAssembly.csproj" />
+    <Project Path="src/Novis.Dashboard.WebAssembly.App/Novis.Dashboard.WebAssembly.App.csproj" />
     <Project Path="src/Novis.EntityFrameworkCore/Novis.EntityFrameworkCore.csproj" />
     <Project Path="src/Novis.EntityFrameworkCore.PostgreSql/Novis.EntityFrameworkCore.PostgreSql.csproj" />
     <Project Path="src/Novis.EntityFrameworkCore.Sqlite/Novis.EntityFrameworkCore.Sqlite.csproj" />
@@ -16,6 +19,7 @@
     <Project Path="tests/Novis.Tests/Novis.Tests.csproj" />
     <Project Path="tests/Novis.AspNetCore.Tests/Novis.AspNetCore.Tests.csproj" />
     <Project Path="tests/Novis.Dashboard.Server.Tests/Novis.Dashboard.Server.Tests.csproj" />
+    <Project Path="tests/Novis.Dashboard.WebAssembly.Tests/Novis.Dashboard.WebAssembly.Tests.csproj" />
     <Project Path="tests/Novis.EntityFrameworkCore.Tests/Novis.EntityFrameworkCore.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
@@ -23,6 +27,7 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Novis.Samples.Admin/Novis.Samples.Admin.csproj" />
+    <Project Path="samples/Novis.Samples.Admin.WebAssembly/Novis.Samples.Admin.WebAssembly.csproj" />
     <Project Path="samples/Novis.Samples.ApiClient/Novis.Samples.ApiClient.csproj" />
     <Project Path="samples/Novis.Samples.Dashboard/Novis.Samples.Dashboard.csproj" />
     <Project Path="samples/Novis.Samples.Jobs/Novis.Samples.Jobs.csproj" />

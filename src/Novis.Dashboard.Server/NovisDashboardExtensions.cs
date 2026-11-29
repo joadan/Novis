@@ -40,11 +40,9 @@ public static class NovisDashboardExtensions
 
         services.PostConfigure<NovisOptions>(static o => o.Roles |= NovisRoles.Dashboard);
         services.AddRazorComponents().AddInteractiveServerComponents();
-        services.TryAddSingleton(TimeProvider.System);
+        services.AddDashboardComponents(static sp =>
+            new DashboardSettings(sp.GetRequiredService<IOptions<NovisDashboardOptions>>().Value.DisplayTimeZone ?? TimeZoneInfo.Local));
         services.TryAddScoped<IJobDashboardClient, InProcessDashboardClient>();
-        services.TryAddScoped<DashboardData>();
-        services.TryAddScoped<LiveStatus>();
-        services.TryAddScoped<DialogState>();
         return services;
     }
 
@@ -99,7 +97,10 @@ public static class NovisDashboardExtensions
                     endpoints.MapStaticAssets();
                 }
 
-                endpoints.MapRazorComponents<NovisDashboardApp>().AddInteractiveServerRenderMode();
+                // The pages live in the shared components assembly.
+                endpoints.MapRazorComponents<NovisDashboardApp>()
+                    .AddAdditionalAssemblies(typeof(IJobDashboardClient).Assembly)
+                    .AddInteractiveServerRenderMode();
             });
         });
     }

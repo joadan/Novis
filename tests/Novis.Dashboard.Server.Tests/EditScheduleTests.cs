@@ -6,9 +6,9 @@ using Bunit;
 
 using Microsoft.AspNetCore.Components;
 
-using Novis.Dashboard.Server.Components;
-using Novis.Dashboard.Server.Components.Pages;
-using Novis.Dashboard.Server.Components.Shared;
+using Novis.Dashboard.Components;
+using Novis.Dashboard.Components.Pages;
+using Novis.Dashboard.Components.Shared;
 
 namespace Novis.Dashboard.Server.Tests;
 

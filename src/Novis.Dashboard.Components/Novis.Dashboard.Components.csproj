@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!--
+    The dashboard's pages and components, shared by the Blazor Server dashboard (Novis.Dashboard.Server)
+    and the WebAssembly dashboard (Novis.Dashboard.WebAssembly). They read and act only through
+    IJobDashboardClient, which each host implements. Installed as a dependency of either.
+  -->
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <RootNamespace>Novis.Dashboard</RootNamespace>
+    <!-- Razor's generated code for the router trips IL2111: page and layout types are passed as
+         Type, and the trimmer may drop their constructors. The WebAssembly app roots this assembly
+         (TrimmerRootAssembly), so nothing here is trimmed. -->
+    <NoWarn>$(NoWarn);IL2111</NoWarn>
+    <Description>The Novis dashboard's Razor components, shared by Novis.Dashboard.Server and Novis.Dashboard.WebAssembly.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Novis\Novis.csproj" />
+    <ProjectReference Include="..\Novis.Client\Novis.Client.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Embedded, so each host serves it itself: no static-asset setup in the app. -->
+    <EmbeddedResource Include="Assets\novis-dashboard.css" LogicalName="Novis.Dashboard.novis-dashboard.css" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Novis.Dashboard.Server" />
+    <InternalsVisibleTo Include="Novis.Dashboard.WebAssembly" />
+    <InternalsVisibleTo Include="Novis.Dashboard.WebAssembly.App" />
+    <InternalsVisibleTo Include="Novis.Dashboard.Server.Tests" />
+  </ItemGroup>
+
+</Project>

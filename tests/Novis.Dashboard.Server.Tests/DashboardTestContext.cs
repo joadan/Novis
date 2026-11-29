@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 
-using Novis.Dashboard.Server.Components;
+using Novis.Dashboard.Components;
 
 namespace Novis.Dashboard.Server.Tests;
 
@@ -22,7 +22,7 @@ public abstract class DashboardTestContext : BunitContext
     {
         Services.AddSingleton<IJobDashboardClient>(Client);
         Services.AddSingleton<TimeProvider>(Time);
-        Services.AddSingleton(Options.Create(new NovisDashboardOptions { DisplayTimeZone = TimeZoneInfo.Utc }));
+        Services.AddSingleton(new DashboardSettings(TimeZoneInfo.Utc));
         Services.AddScoped<DashboardData>();
         Services.AddScoped<LiveStatus>();
         Services.AddScoped<DialogState>();

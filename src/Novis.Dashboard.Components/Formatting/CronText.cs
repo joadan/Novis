@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace Novis.Dashboard.Server.Formatting;
+namespace Novis.Dashboard.Formatting;
 
 /// <summary>
 /// Describes common six-field cron expressions in plain words ("Every day at 07:00"). Anything it
