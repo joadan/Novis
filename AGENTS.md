@@ -20,7 +20,9 @@ the Novis package) finds job classes, reports mistakes as compile errors (NOVIS0
 generates an internal `AddJobs()`; a project in this repo with jobs references it as an analyzer
 (see `samples/Novis.Samples.Jobs`). Store behaviour is pinned by the contract suites in `tests/Novis.Storage.Contracts`; the
 SQL Server and PostgreSQL tests need Docker, or `NOVIS_TEST_SQLSERVER` / `NOVIS_TEST_POSTGRESQL`, and
-are skipped otherwise.
+are skipped otherwise. The docs site (`site/`) is two Blazor WebAssembly apps, the docs (Markdown in
+`site/Novis.Docs/Content`) and a live demo that runs Novis in the browser; `pwsh site/build.ps1` builds it, and
+`.github/workflows/pages.yml` publishes it to GitHub Pages. Update the docs pages when a feature changes.
 Examples and samples must not use HVAC domains. Decisions and open questions are in
 `docs/implementation-notes.md`. Build with `dotnet build` and test with `dotnet test` from the repo
 root (xUnit v3 on Microsoft.Testing.Platform, opted into through `global.json`).

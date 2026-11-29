@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Novis</title>
+    <script>
+        // GitHub Pages serves this file for any address without a file of its own, such as a deep
+        // link into the docs (docs/jobs) or the demo (demo/jobs/send-digest-emails). Load the app
+        // that owns the address and let it restore the address from session storage.
+        // site/build.ps1 replaces __BASE__ with the site's base path, such as /Novis/.
+        (function () {
+            var base = "__BASE__";
+            var path = location.pathname;
+            var app = path.indexOf(base + "demo/") === 0 || path === base + "demo" ? base + "demo/" : base;
+            try {
+                sessionStorage.setItem("novis-redirect", path + location.search + location.hash);
+            } catch (e) { }
+            location.replace(app);
+        })();
+    </script>
+</head>
+<body></body>
+</html>

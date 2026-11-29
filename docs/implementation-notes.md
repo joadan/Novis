@@ -1142,6 +1142,67 @@ time zone by default. Components get the zone from `DashboardSettings`, which ea
 - the run's progress following live over server-sent events.
 
 **Not yet:**
-- the docs site's live demo, with Novis running in the browser on the in-memory store with this app;
+- ~~the docs site's live demo, with Novis running in the browser on the in-memory store with this app;~~
+  done on branch `docs-site`, below;
 - a size budget for the app;
 - caching fingerprinted files for longer.
+
+## Docs site (branch `docs-site`)
+
+A docs site for GitHub Pages, with a live demo. It's two Blazor WebAssembly apps in `site/`:
+
+- **`Novis.Docs`, the docs.**
+  - The pages are Markdown in `Content/`, embedded in the assembly and rendered with Markdig (pipe
+    tables, heading ids). They read well on GitHub too, and "Edit this page" links to them.
+  - Also: a home page and a cron playground. The playground parses with Cronos and
+    `CronFormat.IncludeSeconds` like the scheduler, and catches five-field expressions the way
+    NOVIS001 does.
+- **`Novis.Docs.Demo`, the demo.**
+  - The dashboard's components over the real engine: `AddNovis` with the in-memory store and the
+    sample jobs (`samples/Novis.Samples.Jobs`), all three roles, in the browser tab.
+  - A WebAssembly host doesn't run hosted services, so `Program.cs` starts them itself, in
+    registration order.
+  - Nothing in the core needed changing for the browser: it has no blocking waits or threads.
+    `Environment.MachineName` and `ProcessId` work there, though `ServerId` is set to `browser-demo`
+    anyway.
+  - The demo uses the in-process dashboard client, which moved from `Novis.Dashboard.Server` to
+    `Novis.Dashboard.Components` (still internal, with an IVT to the demo). It now takes
+    `showErrorDetails` as a value; the Server package works that out from its options and the
+    environment, as before.
+  - The dashboard's stylesheet is copied into `wwwroot` at build time (git-ignored). A `Content`
+    item with `Link` was served empty by the dev server.
+
+**Publishing.**
+- `site/build.ps1` publishes both apps into one folder: the docs at the root, the demo in `demo/`. It
+  sets each `<base href>` for the base path (`/Novis/` on GitHub Pages) and drops the precompressed
+  `.br`/`.gz` copies, which Pages ignores.
+- `.github/workflows/pages.yml` runs the script on every push to `master` and deploys with
+  `actions/deploy-pages`. Pages has to be turned on with "GitHub Actions" as the source.
+- The site projects are in `Novis.slnx`, so the Build workflow compiles them on pull requests.
+
+**Deep links on a static host.**
+- GitHub Pages answers an unknown path such as `/Novis/docs/jobs` or `/Novis/demo/jobs/x` with
+  `404.html`. That file stores the address in `sessionStorage` and loads the app that owns it (the
+  demo for `demo/...`, the docs otherwise). Each app's `index.html` puts the address back with
+  `history.replaceState` before Blazor starts.
+- Links from the docs to the demo leave the docs app's router with `target="_top"`. Markdown links
+  to `demo/` go to a `Demo` page that does a full load instead. If the docs app was itself loaded at
+  a demo address, the demo isn't deployed there (as with `dotnet run` on the docs alone), and the
+  page says so instead of loading the same address again in a loop.
+
+**Size.** About 10 MB per app before compression; the demo carries the runtime again. Fine for a
+docs site, and a shared runtime isn't worth the complexity.
+
+**Checked in a browser** on a local server that behaves like GitHub Pages (404.html for unknown
+paths), at `/Novis/`:
+- the home page;
+- a deep link with an anchor;
+- the docs' link to the demo;
+- a deep link into the demo, and Run now with live progress and output there;
+- the cron playground, including the five-field hint;
+- phone width and dark mode, with no horizontal scroll.
+
+**Not yet:**
+- syntax highlighting for code blocks;
+- search;
+- versioned docs (one version until there's a release).

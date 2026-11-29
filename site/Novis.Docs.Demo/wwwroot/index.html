@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Novis demo</title>
+    <!-- site/build.ps1 sets the published base path (/Novis/demo/ on GitHub Pages). -->
+    <base href="/" />
+    <script>
+        // GitHub Pages answers a deep link (demo/jobs/...) with the site's 404.html, which keeps the
+        // address and loads this page; put the address back before the router reads it.
+        (function () {
+            try {
+                var target = sessionStorage.getItem("novis-redirect");
+                if (target) {
+                    sessionStorage.removeItem("novis-redirect");
+                    history.replaceState(null, "", target);
+                }
+            } catch (e) { }
+        })();
+    </script>
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="novis-dashboard.css" />
+    <style>
+        .demo-banner {
+            display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: center;
+            padding: 8px 16px; background: var(--nv-accent-soft); color: var(--nv-accent-ink);
+            border-bottom: 1px solid var(--nv-info-border); font-size: 13px; text-align: center;
+        }
+        .demo-banner a { font-weight: 600; }
+    </style>
+    <script type="importmap"></script>
+</head>
+<body class="nv-body">
+    <div class="demo-banner" role="note">
+        <span><strong>Live demo.</strong> Novis is running in this browser tab: scheduler, worker and in-memory store, with sample jobs. Nothing is sent anywhere; reload to start over.</span>
+        <a href="../">← Back to the docs</a>
+    </div>
+    <div id="app">
+        <p class="nv-loading">Starting Novis in your browser…</p>
+    </div>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+</body>
+</html>

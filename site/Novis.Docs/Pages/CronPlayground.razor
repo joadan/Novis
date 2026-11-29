@@ -1,0 +1,167 @@
+@page "/cron"
+@using System.Globalization
+@using Cronos
+
+<PageTitle>Cron playground · Novis</PageTitle>
+<HeadContent><meta name="description" content="Try a Novis cron expression and see its next occurrences in any time zone." /></HeadContent>
+
+<div class="docs">
+    <DocsNav />
+    <article class="prose">
+        <h1>Cron playground</h1>
+        <p>
+            Type a schedule and see when it runs. Novis parses cron with <a href="https://github.com/HangfireIO/Cronos">Cronos</a>,
+            in the six-field form that starts with seconds, and so does this page, in your browser.
+            Read <a href="docs/schedules">Schedules</a> for the details.
+        </p>
+
+        <div class="playground">
+            <label class="field">
+                <span>Cron expression</span>
+                <input class="mono" @bind="Cron" @bind:event="oninput" spellcheck="false" autocomplete="off" aria-describedby="cron-result" />
+            </label>
+            <label class="field">
+                <span>Time zone</span>
+                <input @bind="TimeZoneId" @bind:event="oninput" list="zones" spellcheck="false" autocomplete="off" placeholder="UTC" />
+                <datalist id="zones">
+                    @foreach (string id in Zones)
+                    {
+                        <option value="@id"></option>
+                    }
+                </datalist>
+            </label>
+        </div>
+
+        <div class="presets" role="group" aria-label="Examples">
+            @foreach ((string cron, string label) in Presets)
+            {
+                <button type="button" class="chip" @onclick="() => Cron = cron">@label</button>
+            }
+        </div>
+
+        <div id="cron-result" aria-live="polite">
+            @if (_error is not null)
+            {
+                <p class="callout error">@_error</p>
+            }
+            else
+            {
+                <table class="occurrences">
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">In @ZoneLabel</th><th scope="col">UTC</th><th scope="col">From now</th></tr>
+                    </thead>
+                    <tbody>
+                        @for (int i = 0; i < _occurrences.Count; i++)
+                        {
+                            DateTimeOffset at = _occurrences[i];
+                            <tr>
+                                <td class="num">@(i + 1)</td>
+                                <td class="mono">@at.ToString("ddd yyyy-MM-dd HH:mm:ss 'UTC'zzz", CultureInfo.InvariantCulture)</td>
+                                <td class="mono">@at.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                                <td>@FromNow(at)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (_occurrences.Count == 0)
+                {
+                    <p class="callout">This expression has no occurrences in the next five years.</p>
+                }
+            }
+        </div>
+    </article>
+</div>
+
+@code {
+    private static readonly (string Cron, string Label)[] Presets =
+    [
+        ("*/30 * * * * *", "Every 30 seconds"),
+        ("0 */5 * * * *", "Every 5 minutes"),
+        ("0 0 * * * *", "Hourly"),
+        ("0 0 6 * * 1-5", "Weekdays at 06:00"),
+        ("0 30 2 * * *", "Daily at 02:30"),
+        ("0 0 9 1 * *", "Monthly, the 1st at 09:00"),
+        ("0 0 0 L * *", "Last day of the month"),
+    ];
+
+    private static readonly IReadOnlyList<string> Zones = TimeZoneInfo.GetSystemTimeZones()
+        .Select(static z => z.Id)
+        .Append("UTC")
+        .Distinct(StringComparer.Ordinal)
+        .Order(StringComparer.Ordinal)
+        .ToList();
+
+    private string _cron = "0 30 2 * * *";
+    private string _timeZoneId = "Europe/Stockholm";
+    private string? _error;
+    private List<DateTimeOffset> _occurrences = [];
+
+    private string Cron
+    {
+        get => _cron;
+        set { _cron = value; Compute(); }
+    }
+
+    private string TimeZoneId
+    {
+        get => _timeZoneId;
+        set { _timeZoneId = value; Compute(); }
+    }
+
+    private string ZoneLabel => string.IsNullOrWhiteSpace(_timeZoneId) ? "UTC" : _timeZoneId.Trim();
+
+    protected override void OnInitialized() => Compute();
+
+    private void Compute()
+    {
+        _occurrences = [];
+        _error = null;
+
+        string cron = _cron.Trim();
+        int fields = cron.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        if (fields == 5)
+        {
+            _error = $"This has 5 fields, but Novis cron expressions have 6, starting with seconds. Try \"0 {cron}\".";
+            return;
+        }
+
+        CronExpression expression;
+        try
+        {
+            expression = CronExpression.Parse(cron, CronFormat.IncludeSeconds);
+        }
+        catch (CronFormatException e)
+        {
+            _error = $"Not a valid expression: {e.Message}";
+            return;
+        }
+
+        TimeZoneInfo zone;
+        try
+        {
+            zone = string.IsNullOrWhiteSpace(_timeZoneId) ? TimeZoneInfo.Utc : TimeZoneInfo.FindSystemTimeZoneById(_timeZoneId.Trim());
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            _error = $"Unknown time zone \"{_timeZoneId.Trim()}\". Use an IANA id such as Europe/Stockholm or America/New_York.";
+            return;
+        }
+
+        DateTimeOffset from = DateTimeOffset.UtcNow;
+        DateTimeOffset until = from.AddYears(5);
+        while (_occurrences.Count < 10 && expression.GetNextOccurrence(from, zone) is { } next && next <= until)
+        {
+            _occurrences.Add(next);
+            from = next;
+        }
+    }
+
+    private static string FromNow(DateTimeOffset at)
+    {
+        TimeSpan span = at - DateTimeOffset.UtcNow;
+        return span.TotalSeconds < 60 ? $"in {Math.Max(0, (int)span.TotalSeconds)} s"
+            : span.TotalMinutes < 60 ? $"in {(int)span.TotalMinutes} min"
+            : span.TotalHours < 48 ? $"in {(int)span.TotalHours} h {span.Minutes} min"
+            : $"in {(int)span.TotalDays} days";
+    }
+}

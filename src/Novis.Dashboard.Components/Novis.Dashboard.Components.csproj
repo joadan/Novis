@@ -39,6 +39,8 @@
     <InternalsVisibleTo Include="Novis.Dashboard.WebAssembly" />
     <InternalsVisibleTo Include="Novis.Dashboard.WebAssembly.App" />
     <InternalsVisibleTo Include="Novis.Dashboard.Server.Tests" />
+    <!-- The docs site's demo runs Novis in the browser and uses the in-process client. -->
+    <InternalsVisibleTo Include="Novis.Docs.Demo" />
   </ItemGroup>
 
 </Project>

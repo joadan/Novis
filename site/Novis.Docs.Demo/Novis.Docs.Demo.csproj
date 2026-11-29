@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!--
+    The docs site's live demo: the dashboard and the whole Novis engine (scheduler, worker, in-memory
+    store) running in the browser, with the sample jobs. Published by site/build.ps1 into the site's
+    demo/ folder; not a package.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.15" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- See Novis.Dashboard.WebAssembly.App: the router finds pages through reflection. -->
+    <TrimmerRootAssembly Include="Novis.Dashboard.Components" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Novis.Dashboard.Components\Novis.Dashboard.Components.csproj" />
+    <ProjectReference Include="..\..\samples\Novis.Samples.Jobs\Novis.Samples.Jobs.csproj" />
+  </ItemGroup>
+
+  <!--
+    The dashboard's stylesheet is an embedded resource for the real hosts; here it's a static file,
+    copied in (and ignored by git) before static web assets are collected.
+  -->
+  <Target Name="CopyDashboardStylesheet" BeforeTargets="ResolveProjectStaticWebAssets">
+    <Copy SourceFiles="..\..\src\Novis.Dashboard.Components\Assets\novis-dashboard.css" DestinationFolder="wwwroot" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <Content Remove="wwwroot\novis-dashboard.css" />
+      <Content Include="wwwroot\novis-dashboard.css" />
+    </ItemGroup>
+  </Target>
+
+</Project>
