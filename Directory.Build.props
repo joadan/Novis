@@ -13,6 +13,10 @@
   <PropertyGroup Condition="$(MSBuildProjectDirectory.Contains('$([System.IO.Path]::DirectorySeparatorChar)src$([System.IO.Path]::DirectorySeparatorChar)'))">
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Authors>Joakim Dangården</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/joadan/Novis</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/joadan/Novis</PackageProjectUrl>
   </PropertyGroup>
 
 </Project>
