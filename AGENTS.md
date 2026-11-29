@@ -23,6 +23,8 @@ SQL Server and PostgreSQL tests need Docker, or `NOVIS_TEST_SQLSERVER` / `NOVIS_
 are skipped otherwise. The docs site (`site/`) is two Blazor WebAssembly apps, the docs (Markdown in
 `site/Novis.Docs/Content`) and a live demo that runs Novis in the browser; `pwsh site/build.ps1` builds it, and
 `.github/workflows/pages.yml` publishes it to GitHub Pages. Update the docs pages when a feature changes.
+Versions come from `version.json` (Nerdbank.GitVersioning); releases are cut by the **Create Release**
+workflow with NuGet Trusted Publishing (see `docs/releasing.md`), and `CHANGELOG.md` lists what each release changed.
 Examples and samples must not use HVAC domains. Decisions and open questions are in
 `docs/implementation-notes.md`. Build with `dotnet build` and test with `dotnet test` from the repo
 root (xUnit v3 on Microsoft.Testing.Platform, opted into through `global.json`).

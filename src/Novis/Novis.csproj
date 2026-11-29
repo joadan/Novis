@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <RootNamespace>Novis</RootNamespace>
-    <Description>Attribute-defined recurring jobs for .NET with pluggable storage.</Description>
+    <Description>Recurring jobs for .NET, declared on the class that runs them: cron with seconds, time zones, retries and timeouts, run once across all your instances. Includes the source generator that registers and checks your jobs, and the in-memory store.</Description>
   </PropertyGroup>
 
   <ItemGroup>
