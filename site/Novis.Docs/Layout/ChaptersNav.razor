@@ -1,0 +1,19 @@
+<nav class="chapters" aria-label="Guide">
+    <p class="chapters-title">The guide</p>
+    <ol>
+        @foreach (DocPage doc in DocsContent.Pages)
+        {
+            <li>
+                <NavLink href="@doc.Href" ActiveClass="active">
+                    <span class="chapter-no">@doc.Label</span>
+                    <span>@doc.Title</span>
+                </NavLink>
+            </li>
+        }
+    </ol>
+    <p class="chapters-title">Try it</p>
+    <ol class="try">
+        <li><NavLink href="cron" ActiveClass="active"><span class="chapter-no">∗</span><span>Cron playground</span></NavLink></li>
+        <li><a href="demo/" target="_top"><span class="chapter-no">▸</span><span>Live demo</span></a></li>
+    </ol>
+</nav>

@@ -22,12 +22,15 @@
     <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="novis-dashboard.css" />
     <style>
+        /* The docs site's colours, so the banner reads as the site's, not the dashboard's. */
         .demo-banner {
-            display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; justify-content: center;
-            padding: 8px 16px; background: var(--nv-accent-soft); color: var(--nv-accent-ink);
-            border-bottom: 1px solid var(--nv-info-border); font-size: 13px; text-align: center;
+            display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; justify-content: center;
+            padding: 9px 16px; background: #1B1A17; color: #EFE9DC; font-size: 13px; text-align: center;
+            font-family: "Cascadia Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
         }
-        .demo-banner a { font-weight: 600; }
+        .demo-banner strong { color: #F5B342; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+        .demo-banner a { color: #FF8A4C; font-weight: 600; }
+        .demo-banner a:hover { color: #FFB08A; }
     </style>
     <script type="importmap"></script>
 </head>

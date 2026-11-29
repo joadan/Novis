@@ -1,0 +1,167 @@
+@using System.Globalization
+@using Cronos
+@implements IAsyncDisposable
+
+@*
+    The live demo's sample jobs as a departure board: the next occurrence of each, computed with
+    Cronos (as the scheduler computes them) and counted down every second. Runs here are pretend: each
+    "runs" for about as long as its sample job takes, then the board moves on.
+*@
+<section class="board" aria-labelledby="board-title">
+    <header class="board-head">
+        <h2 id="board-title">Next departures</h2>
+        <p class="board-clock" aria-hidden="true">@Local(_now).ToString("HH:mm:ss", CultureInfo.InvariantCulture)</p>
+        <p class="board-zone">@ZoneName</p>
+    </header>
+    <div class="board-table" role="table" aria-label="The sample jobs' next runs">
+        <div class="board-row board-labels" role="row">
+            <span role="columnheader">Due</span>
+            <span role="columnheader">Job</span>
+            <span role="columnheader" class="board-hide-s">Queue</span>
+            <span role="columnheader" class="board-hide-m">Schedule</span>
+            <span role="columnheader">Status</span>
+        </div>
+        @foreach (Departure job in Ordered)
+        {
+            <div class="board-row @(job.IsRunning(_now) ? "is-running" : "")" role="row" @key="job.Name">
+                <span role="cell" class="board-due">@(job.Due(_now) is { } due ? Local(due).ToString("HH:mm:ss", CultureInfo.InvariantCulture) : "--:--:--")</span>
+                <span role="cell" class="board-job">@job.Name</span>
+                <span role="cell" class="board-queue board-hide-s">@job.Queue</span>
+                <span role="cell" class="board-cron board-hide-m">@(job.Cron ?? "Run now only")</span>
+                <span role="cell" class="board-status">@Status(job)</span>
+            </div>
+        }
+    </div>
+    <footer class="board-foot">
+        <span>Computed in your browser with Cronos, the parser Novis schedules with.</span>
+        <a href="demo/" target="_top">Watch these jobs really run in the live demo →</a>
+    </footer>
+</section>
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+    private DateTimeOffset _now = DateTimeOffset.UtcNow;
+
+    private readonly List<Departure> _jobs =
+    [
+        new("refresh-exchange-rates", "default", "*/30 * * * * *", null, TimeSpan.FromSeconds(11)),
+        new("send-digest-emails", "mail", "0 * * * * *", null, TimeSpan.FromSeconds(2)),
+        new("sync-product-catalog", "integrations", "*/20 * * * * *", null, TimeSpan.FromSeconds(2)),
+        new("purge-expired-sessions", "maintenance", "*/15 * * * * *", null, TimeSpan.FromSeconds(3)),
+        new("send-sales-report", "mail", "0 0 6 * * 1-5", "Europe/Stockholm", TimeSpan.FromSeconds(2)),
+        new("rebuild-search-index", "maintenance", null, null, TimeSpan.Zero),
+    ];
+
+    private static string ZoneName => TimeZoneInfo.Local.Id == "UTC" ? "Times in UTC" : $"Times in {TimeZoneInfo.Local.Id}";
+
+    private IEnumerable<Departure> Ordered => _jobs
+        .OrderBy(j => j.IsRunning(_now) ? 0 : j.Next is null ? 2 : 1)
+        .ThenBy(j => j.Next ?? DateTimeOffset.MaxValue);
+
+    protected override void OnInitialized()
+    {
+        foreach (Departure job in _jobs)
+        {
+            job.Advance(_now);
+        }
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _ = TickAsync();
+        }
+    }
+
+    private async Task TickAsync()
+    {
+        using PeriodicTimer timer = new(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_stop.Token))
+            {
+                _now = DateTimeOffset.UtcNow;
+                foreach (Departure job in _jobs)
+                {
+                    job.Tick(_now);
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private static DateTimeOffset Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, TimeZoneInfo.Local);
+
+    private string Status(Departure job)
+    {
+        if (job.IsRunning(_now))
+        {
+            return "Running";
+        }
+
+        if (job.Next is not { } next)
+        {
+            return "On demand";
+        }
+
+        TimeSpan wait = next - _now;
+        return wait.TotalSeconds < 1 ? "Due"
+            : wait.TotalSeconds < 60 ? $"in {(int)Math.Ceiling(wait.TotalSeconds)} s"
+            : wait.TotalMinutes < 60 ? $"in {(int)wait.TotalMinutes} min"
+            : wait.TotalHours < 24 ? $"in {(int)wait.TotalHours} h {wait.Minutes:00} min"
+            : Local(next).ToString("ddd HH:mm", CultureInfo.InvariantCulture);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        _stop.Dispose();
+    }
+
+    private sealed class Departure(string name, string queue, string? cron, string? timeZoneId, TimeSpan duration)
+    {
+        private readonly CronExpression? _expression = cron is null ? null : CronExpression.Parse(cron, CronFormat.IncludeSeconds);
+        private readonly TimeZoneInfo _zone = timeZoneId is null ? TimeZoneInfo.Utc : FindZone(timeZoneId);
+        private DateTimeOffset? _runningSince;
+        private DateTimeOffset? _runningUntil;
+
+        public string Name => name;
+        public string Queue => queue;
+        public string? Cron => cron;
+        public DateTimeOffset? Next { get; private set; }
+
+        public bool IsRunning(DateTimeOffset now) => _runningUntil is { } until && now < until;
+
+        /// <summary>The departure shown: the running one while it runs, else the next.</summary>
+        public DateTimeOffset? Due(DateTimeOffset now) => IsRunning(now) ? _runningSince : Next;
+
+        public void Advance(DateTimeOffset now) => Next = _expression?.GetNextOccurrence(now, _zone);
+
+        public void Tick(DateTimeOffset now)
+        {
+            if (Next is { } next && now >= next)
+            {
+                _runningSince = next;
+                _runningUntil = next + duration;
+                Advance(now);
+            }
+        }
+
+        private static TimeZoneInfo FindZone(string id)
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById(id);
+            }
+            catch (TimeZoneNotFoundException)
+            {
+                return TimeZoneInfo.Utc;
+            }
+        }
+    }
+}
