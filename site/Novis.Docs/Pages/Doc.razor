@@ -1,6 +1,6 @@
 @page "/docs/{Slug}"
 
-@if (_page is null)
+@if (_page is null || _rendered is null)
 {
     <NotFound />
 }
@@ -8,28 +8,47 @@ else
 {
     <PageTitle>@_page.Title · Novis</PageTitle>
     <HeadContent><meta name="description" content="@_page.Summary" /></HeadContent>
-    <div class="docs">
-        <DocsNav />
+    <div class="reading">
+        <aside class="reading-side">
+            <ChaptersNav />
+        </aside>
         <article class="prose">
-            <h1>@_page.Title</h1>
-            @((MarkupString)DocsContent.HtmlOf(_page))
-            <nav class="pager" aria-label="Pages">
+            <header class="chapter-head">
+                <p class="chapter-eyebrow"><span>Chapter @_page.Label</span><span class="rule" aria-hidden="true"></span><span>@DocsContent.Pages.Count.ToString("00")</span></p>
+                <h1>@_page.Title</h1>
+                <p class="chapter-summary">@_page.Summary</p>
+            </header>
+            @((MarkupString)_rendered.Html)
+            <nav class="pager" aria-label="Previous and next chapter">
                 @if (_previous is not null)
                 {
-                    <a class="pager-prev" href="@($"docs/{_previous.Slug}")"><span>Previous</span>@_previous.Title</a>
+                    <a class="pager-prev" href="@_previous.Href"><span>← Chapter @_previous.Label</span>@_previous.Title</a>
                 }
                 @if (_next is not null)
                 {
-                    <a class="pager-next" href="@($"docs/{_next.Slug}")"><span>Next</span>@_next.Title</a>
+                    <a class="pager-next" href="@_next.Href"><span>Chapter @_next.Label →</span>@_next.Title</a>
                 }
             </nav>
-            <p class="edit"><a href="@DocsContent.SourceUrl(_page)">Edit this page on GitHub</a></p>
+            <p class="edit"><a href="@DocsContent.SourceUrl(_page)">Suggest a change to this page on GitHub</a></p>
         </article>
+        <aside class="outline" aria-label="On this page">
+            @if (_rendered.Outline.Count > 0)
+            {
+                <p class="outline-title">On this page</p>
+                <ol>
+                    @foreach (DocHeading heading in _rendered.Outline)
+                    {
+                        <li><a href="@($"{_page.Href}#{heading.Id}")">@heading.Text</a></li>
+                    }
+                </ol>
+            }
+        </aside>
     </div>
 }
 
 @code {
     private DocPage? _page;
+    private RenderedPage? _rendered;
     private DocPage? _previous;
     private DocPage? _next;
 
@@ -38,7 +57,8 @@ else
     protected override void OnParametersSet()
     {
         _page = DocsContent.Find(Slug);
-        int index = _page is null ? -1 : DocsContent.Pages.ToList().IndexOf(_page);
+        _rendered = _page is null ? null : DocsContent.Render(_page);
+        int index = _page is null ? -1 : _page.Number - 1;
         _previous = index > 0 ? DocsContent.Pages[index - 1] : null;
         _next = index >= 0 && index < DocsContent.Pages.Count - 1 ? DocsContent.Pages[index + 1] : null;
     }

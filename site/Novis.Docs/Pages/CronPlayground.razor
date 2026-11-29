@@ -5,10 +5,15 @@
 <PageTitle>Cron playground · Novis</PageTitle>
 <HeadContent><meta name="description" content="Try a Novis cron expression and see its next occurrences in any time zone." /></HeadContent>
 
-<div class="docs">
-    <DocsNav />
+<div class="reading">
+    <aside class="reading-side">
+        <ChaptersNav />
+    </aside>
     <article class="prose">
-        <h1>Cron playground</h1>
+        <header class="chapter-head">
+            <p class="chapter-eyebrow"><span>Try it</span><span class="rule" aria-hidden="true"></span><span>Cron</span></p>
+            <h1>Cron playground</h1>
+        </header>
         <p>
             Type a schedule and see when it runs. Novis parses cron with <a href="https://github.com/HangfireIO/Cronos">Cronos</a>,
             in the six-field form that starts with seconds, and so does this page, in your browser.
@@ -32,6 +37,16 @@
             </label>
         </div>
 
+        <div class="ruler" aria-hidden="true">
+            @for (int f = 0; f < 6; f++)
+            {
+                <div class="ruler-field @(f < _fields.Length ? "" : "missing")">
+                    <span class="ruler-value">@(f < _fields.Length ? _fields[f] : "?")</span>
+                    <span class="ruler-label">@FieldNames[f]</span>
+                </div>
+            }
+        </div>
+
         <div class="presets" role="group" aria-label="Examples">
             @foreach ((string cron, string label) in Presets)
             {
@@ -42,7 +57,7 @@
         <div id="cron-result" aria-live="polite">
             @if (_error is not null)
             {
-                <p class="callout error">@_error</p>
+                <p class="callout error" role="alert">@_error</p>
             }
             else
             {
@@ -70,6 +85,7 @@
             }
         </div>
     </article>
+    <aside class="outline" aria-hidden="true"></aside>
 </div>
 
 @code {
@@ -91,6 +107,9 @@
         .Order(StringComparer.Ordinal)
         .ToList();
 
+    private static readonly string[] FieldNames = ["second", "minute", "hour", "day", "month", "weekday"];
+
+    private string[] _fields = [];
     private string _cron = "0 30 2 * * *";
     private string _timeZoneId = "Europe/Stockholm";
     private string? _error;
@@ -118,7 +137,8 @@
         _error = null;
 
         string cron = _cron.Trim();
-        int fields = cron.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        _fields = cron.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        int fields = _fields.Length;
         if (fields == 5)
         {
             _error = $"This has 5 fields, but Novis cron expressions have 6, starting with seconds. Try \"0 {cron}\".";

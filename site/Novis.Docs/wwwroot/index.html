@@ -3,14 +3,25 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Novis</title>
-    <meta name="description" content="Novis: attribute-defined recurring jobs for .NET, with pluggable storage, safe on many instances, and a live Blazor dashboard." />
+    <title>Novis · Recurring jobs for .NET</title>
+    <meta name="description" content="Novis: recurring jobs for .NET, declared on the class that runs them. Safe on many instances, with retries, time zones, and a live Blazor dashboard." />
+    <meta name="theme-color" content="#F5F1E8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14120F" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Novis" />
+    <meta property="og:title" content="Novis · Recurring jobs for .NET" />
+    <meta property="og:description" content="Declare a job on the class that runs it. Novis runs every occurrence exactly once across your instances, with a live dashboard to watch it." />
     <!-- site/build.ps1 sets the published base path (/Novis/ on GitHub Pages). -->
     <base href="/" />
     <script>
-        // GitHub Pages answers a deep link (docs/jobs) with 404.html, which keeps the address and
-        // loads this page; put the address back before the router reads it.
+        // Before first paint: the chosen theme (no flash), and the address a deep link came in on.
         (function () {
+            try {
+                var theme = localStorage.getItem("novis-docs-theme");
+                if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+            } catch (e) { }
+            // GitHub Pages answers a deep link (docs/jobs) with 404.html, which keeps the address and
+            // loads this page; put the address back before the router reads it.
             try {
                 var target = sessionStorage.getItem("novis-redirect");
                 if (target) {
@@ -23,13 +34,19 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="preload" id="webassembly" />
     <link rel="stylesheet" href="css/site.css" />
+    <script src="js/site.js" defer></script>
     <script type="importmap"></script>
 </head>
 <body>
     <div id="app">
-        <div class="loading" role="status">
-            <span class="brand-mark" aria-hidden="true">N</span>
-            <span>Loading the Novis docs…</span>
+        <div class="boot" role="status">
+            <svg class="mark boot-mark" viewBox="0 0 32 32" width="44" height="44" aria-hidden="true">
+                <circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" stroke-width="2.4" />
+                <path class="boot-hand" d="M16 16 L23.2 8.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+                <circle cx="16" cy="16" r="2.4" fill="currentColor" />
+                <circle cx="16" cy="3.5" r="3.1" class="mark-dot" />
+            </svg>
+            <span>Novis</span>
         </div>
     </div>
     <noscript><p class="noscript">This site is a Blazor WebAssembly app and needs JavaScript. The docs are also in the repository: <a href="https://github.com/joadan/Novis/tree/master/site/Novis.Docs/Content">site/Novis.Docs/Content</a>.</p></noscript>

@@ -1202,7 +1202,36 @@ paths), at `/Novis/`:
 - the cron playground, including the five-field hint;
 - phone width and dark mode, with no horizontal scroll.
 
+**Design (branch `docs-site-design`).** The first version looked like RioCharts' docs (Inter, a blue
+accent, a two-column hero with a dark code window, a three-card feature grid). The site now has a look
+of its own, taken from timetables, since Novis is about time:
+- **Paper and ink.** A warm paper ground, near-black ink, and one burnt-orange accent. Hairline and
+  double rules instead of shadows, and 4–6 px corners. Light and dark themes, with a toggle that's
+  remembered and applied before the first paint.
+- **Type.** Serif headings (Iowan Old Style or Palatino, whichever the system has) and monospaced
+  labels and numbering (Cascadia Mono or SF Mono). The fonts are the system's own, so the site loads
+  nothing from other sites.
+- **Home page.**
+  - A departure board of the demo's sample jobs: Cronos computes their next runs in the browser, and
+    the board counts down every second and shows a job running when it's due. Its runs are pretend;
+    the demo runs them for real.
+  - A "route of a run" line with five stops: declared, scheduled, claimed, running, recorded.
+  - Numbered setup steps next to the code, a ledger of features, and the chapters as a table of contents.
+- **Mark.** A dial with its hand on an orange dot, the next occurrence. The dashboard keeps its own
+  look; the demo's banner uses the site's.
+
+**Reading.**
+- Chapters are numbered. A chapter page has the chapter list, the text, and "On this page" built
+  from its `##` headings.
+- Code blocks are highlighted by `CodeHighlighter`, a small tokenizer for C#, JSON and shell, plugged
+  into Markdig as the code block renderer. There's no script library.
+- Each code block has a copy button. It falls back to `execCommand("copy")` where the clipboard API
+  is refused.
+- Search covers every `##` section and the two "try it" pages. All words must match. A match in a
+  heading counts most, then the page title, then how often the words appear in the text. `/` focuses
+  it, and arrows and Enter pick a result.
+- The cron playground shows the six fields on a ruler as you type.
+
 **Not yet:**
-- syntax highlighting for code blocks;
-- search;
-- versioned docs (one version until there's a release).
+- versioned docs (one version until there's a release);
+- a social card image for link previews.

@@ -1,65 +1,119 @@
 @page "/"
 
 <PageTitle>Novis · Recurring jobs for .NET</PageTitle>
-<HeadContent><meta name="description" content="Novis: attribute-defined recurring jobs for .NET, with pluggable storage, safe on many instances, and a live Blazor dashboard." /></HeadContent>
+<HeadContent><meta name="description" content="Novis: recurring jobs for .NET, declared on the class that runs them. Safe on many instances, with retries, time zones, and a live Blazor dashboard." /></HeadContent>
 
 <section class="hero">
-    <div class="hero-text">
-        <p class="eyebrow">Job scheduler for .NET</p>
-        <h1>Recurring jobs, declared on the class that runs them.</h1>
-        <p class="lead">
-            Mark a class with a cron schedule and Novis runs it: once per occurrence across all your
-            instances, with retries, timeouts and time zones, and a live dashboard to watch and steer it.
+    <p class="kicker"><span>Novis</span><span class="rule" aria-hidden="true"></span><span>A job scheduler for .NET</span></p>
+    <h1>Every job on time,<br /><em>exactly once.</em></h1>
+    <div class="hero-foot">
+        <p class="lede">
+            Put a cron schedule on the class that does the work. Novis runs each occurrence once,
+            however many instances you deploy, with retries, timeouts and time zones, and a live
+            dashboard to watch and steer it.
         </p>
-        <div class="actions">
-            <a class="button primary" href="docs/getting-started">Get started</a>
+        <div class="hero-actions">
+            <a class="button primary" href="docs/getting-started">Read the guide</a>
             <a class="button" href="demo/" target="_top">Open the live demo</a>
+            <p class="hero-meta">.NET 10 · MIT license · preview</p>
         </div>
-        <p class="hint">The demo runs Novis itself in your browser, scheduler, worker and dashboard included.</p>
-    </div>
-    <div class="hero-code">
-        @((MarkupString)DocsContent.Render(Sample))
     </div>
 </section>
 
-<section class="features" aria-label="Features">
-    <div class="feature">
-        <h2>Checked at compile time</h2>
-        <p>A source generator finds your jobs and registers them with one call. Invalid cron expressions and duplicate names are build errors, not surprises in production.</p>
-    </div>
-    <div class="feature">
-        <h2>Safe on many instances</h2>
-        <p>Each occurrence is claimed atomically in the store and run under a lease, so ten instances of your app still send one digest.</p>
-    </div>
-    <div class="feature">
-        <h2>Policies built in</h2>
-        <p>No self-overlap by default, misfire handling after downtime, retries with backoff, timeouts, and IANA time zones that follow daylight saving.</p>
-    </div>
-    <div class="feature">
-        <h2>A live dashboard</h2>
-        <p>Runs, progress, captured log output and history as they happen. Run now, pause, cancel, or change a schedule without a deploy.</p>
-    </div>
-    <div class="feature">
-        <h2>Your database</h2>
-        <p>EF Core stores for SQL Server, PostgreSQL and SQLite in their own schema, or the in-memory store for development and tests.</p>
-    </div>
-    <div class="feature">
-        <h2>Split it when you need to</h2>
-        <p>Run everything in one app, or workers in a service and the dashboard in an admin app. Everything goes through the store, and there's an HTTP API with a typed client.</p>
+<div class="band">
+    <DepartureBoard />
+</div>
+
+<section class="section route-section" aria-labelledby="route-title">
+    <header class="section-head">
+        <p class="section-no">§ 1</p>
+        <h2 id="route-title">The route of a run</h2>
+        <p>Every run makes the same five stops. The store sits between them, so they can be one app or many.</p>
+    </header>
+    <ol class="route">
+        <li>
+            <span class="stop" aria-hidden="true"></span>
+            <h3>Declared</h3>
+            <p>A class with <code>[RecurringJob]</code>. The build checks the cron, the name and the class, and registers it.</p>
+        </li>
+        <li>
+            <span class="stop" aria-hidden="true"></span>
+            <h3>Scheduled</h3>
+            <p>The scheduler writes one run per occurrence, in the job's time zone. A missed one is caught up once, or skipped.</p>
+        </li>
+        <li>
+            <span class="stop" aria-hidden="true"></span>
+            <h3>Claimed</h3>
+            <p>One worker claims it atomically and holds a lease. Ten instances, one run. A crashed worker's run is picked up again.</p>
+        </li>
+        <li>
+            <span class="stop" aria-hidden="true"></span>
+            <h3>Running</h3>
+            <p>In its own DI scope, with a cancellation token, a timeout, and progress and logs streamed to the dashboard.</p>
+        </li>
+        <li>
+            <span class="stop" aria-hidden="true"></span>
+            <h3>Recorded</h3>
+            <p>The outcome goes to history. A failure is retried with backoff until its attempts run out.</p>
+        </li>
+    </ol>
+</section>
+
+<section class="section setup" aria-labelledby="setup-title">
+    <header class="section-head">
+        <p class="section-no">§ 2</p>
+        <h2 id="setup-title">The whole setup</h2>
+        <p>A job, two lines of registration, and a dashboard. Nothing to wire by hand.</p>
+    </header>
+    <div class="setup-grid">
+        <ol class="steps">
+            <li><strong>Write the job.</strong> Any class that implements <code>IJob</code>. Its constructor gets your services.</li>
+            <li><strong>Add Novis.</strong> <code>AddJobs()</code> is written by the source generator, for every job in the project.</li>
+            <li><strong>Map the dashboard.</strong> Live runs, output, history, and run now, pause and edit schedule.</li>
+        </ol>
+        <div class="setup-code">@((MarkupString)DocsContent.RenderSnippet(Sample))</div>
     </div>
 </section>
 
-<section class="next">
-    <h2>Read on</h2>
-    <div class="cards">
+<section class="section" aria-labelledby="ledger-title">
+    <header class="section-head">
+        <p class="section-no">§ 3</p>
+        <h2 id="ledger-title">What you get</h2>
+    </header>
+    <dl class="ledger">
+        <div><dt>Compile-time checks</dt><dd>A bad cron expression, a duplicate name or a job class Novis can't create is a build error, not a 3 a.m. surprise.</dd></div>
+        <div><dt>Exactly once</dt><dd>Occurrences are claimed atomically in the store and run under a renewed lease, on one instance or twenty.</dd></div>
+        <div><dt>Policies</dt><dd>No self-overlap by default, misfire handling after downtime, retries with backoff, timeouts, and IANA time zones through daylight saving.</dd></div>
+        <div><dt>A live dashboard</dt><dd>Progress and log output as they happen, history, run now, pause, cancel, and schedule changes without a deploy. Blazor Server or WebAssembly.</dd></div>
+        <div><dt>Your database</dt><dd>EF Core stores for SQL Server, PostgreSQL and SQLite, in their own schema with their own migrations. In memory for tests.</dd></div>
+        <div><dt>Room to grow</dt><dd>One app runs every role; or a worker service runs the jobs and an admin app shows them. An HTTP API with a typed client, and OpenTelemetry.</dd></div>
+    </dl>
+</section>
+
+<section class="section" aria-labelledby="contents-title">
+    <header class="section-head">
+        <p class="section-no">§ 4</p>
+        <h2 id="contents-title">The guide</h2>
+    </header>
+    <ol class="contents">
         @foreach (DocPage doc in DocsContent.Pages)
         {
-            <a class="card" href="@($"docs/{doc.Slug}")">
-                <span class="card-title">@doc.Title</span>
-                <span class="card-text">@doc.Summary</span>
-            </a>
+            <li>
+                <a href="@doc.Href">
+                    <span class="contents-no">@doc.Label</span>
+                    <span class="contents-title">@doc.Title</span>
+                    <span class="contents-summary">@doc.Summary</span>
+                    <span class="contents-arrow" aria-hidden="true">→</span>
+                </a>
+            </li>
         }
-    </div>
+    </ol>
+</section>
+
+<section class="closing">
+    <h2>See it run before you install anything.</h2>
+    <p>The live demo runs Novis itself in your browser tab: scheduler, worker, store and dashboard.</p>
+    <a class="button primary" href="demo/" target="_top">Open the live demo</a>
 </section>
 
 @code {
@@ -78,7 +132,7 @@
         // Program.cs
         builder.Services.AddNovis(novis => novis
             .UseSqlServerStore(connectionString)
-            .AddJobs()); // generated from your job classes
+            .AddJobs());
         builder.Services.AddNovisDashboard();
 
         app.MapNovisDashboard("/novis");

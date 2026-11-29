@@ -1,0 +1,94 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<div class="search" role="search">
+    <svg class="search-icon" viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="M12.6 12.6L17 17" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
+    <input id="site-search" type="search" placeholder="Search the guide" autocomplete="off" spellcheck="false"
+           role="combobox" aria-expanded="@(Open ? "true" : "false")" aria-controls="search-results" aria-autocomplete="list"
+           aria-activedescendant="@(Open && _active >= 0 ? $"search-result-{_active}" : null)"
+           value="@_query" @oninput="OnInput" @onkeydown="OnKeyDown" @onfocus="() => _focused = true" @onblur="OnBlur" />
+    <kbd class="search-key" aria-hidden="true">/</kbd>
+    @if (Open)
+    {
+        <div class="search-results" id="search-results" role="listbox" aria-label="Search results">
+            @if (_results.Count == 0)
+            {
+                <p class="search-empty">Nothing found for “@_query”.</p>
+            }
+            @for (int i = 0; i < _results.Count; i++)
+            {
+                int index = i;
+                (DocSection section, string snippet) = _results[i];
+                <a id="search-result-@index" role="option" aria-selected="@(index == _active ? "true" : "false")"
+                   class="search-result @(index == _active ? "active" : "")" href="@section.Href"
+                   target="@(section.Href.StartsWith("demo/", StringComparison.Ordinal) ? "_top" : null)"
+                   @onmousedown:preventDefault @onclick="Close" @onmouseover="() => _active = index">
+                    <span class="search-where">@section.PageTitle</span>
+                    <span class="search-title">@section.Title</span>
+                    <span class="search-snippet">@snippet</span>
+                </a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private string _query = "";
+    private bool _focused;
+    private int _active = -1;
+    private IReadOnlyList<(DocSection Section, string Snippet)> _results = [];
+
+    private bool Open => _focused && _query.Trim().Length >= 2;
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    private void OnInput(ChangeEventArgs e)
+    {
+        _query = e.Value?.ToString() ?? "";
+        _results = _query.Trim().Length >= 2 ? DocsContent.Search(_query) : [];
+        _active = _results.Count > 0 ? 0 : -1;
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "ArrowDown" when _results.Count > 0:
+                _active = (_active + 1) % _results.Count;
+                break;
+            case "ArrowUp" when _results.Count > 0:
+                _active = (_active - 1 + _results.Count) % _results.Count;
+                break;
+            case "Enter" when _active >= 0 && _active < _results.Count:
+                string href = _results[_active].Section.Href;
+                Close();
+                Navigation.NavigateTo(href, forceLoad: href.StartsWith("demo/", StringComparison.Ordinal));
+                break;
+            case "Escape":
+                Close();
+                break;
+        }
+    }
+
+    private async Task OnBlur()
+    {
+        // Let a click on a result land before the list goes away.
+        await Task.Delay(150);
+        _focused = false;
+    }
+
+    private void Close()
+    {
+        _query = "";
+        _results = [];
+        _active = -1;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        Close();
+        StateHasChanged();
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}
