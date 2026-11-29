@@ -1,0 +1,87 @@
+@page "/"
+
+<PageTitle>Novis · Recurring jobs for .NET</PageTitle>
+<HeadContent><meta name="description" content="Novis: attribute-defined recurring jobs for .NET, with pluggable storage, safe on many instances, and a live Blazor dashboard." /></HeadContent>
+
+<section class="hero">
+    <div class="hero-text">
+        <p class="eyebrow">Job scheduler for .NET</p>
+        <h1>Recurring jobs, declared on the class that runs them.</h1>
+        <p class="lead">
+            Mark a class with a cron schedule and Novis runs it: once per occurrence across all your
+            instances, with retries, timeouts and time zones, and a live dashboard to watch and steer it.
+        </p>
+        <div class="actions">
+            <a class="button primary" href="docs/getting-started">Get started</a>
+            <a class="button" href="demo/" target="_top">Open the live demo</a>
+        </div>
+        <p class="hint">The demo runs Novis itself in your browser, scheduler, worker and dashboard included.</p>
+    </div>
+    <div class="hero-code">
+        @((MarkupString)DocsContent.Render(Sample))
+    </div>
+</section>
+
+<section class="features" aria-label="Features">
+    <div class="feature">
+        <h2>Checked at compile time</h2>
+        <p>A source generator finds your jobs and registers them with one call. Invalid cron expressions and duplicate names are build errors, not surprises in production.</p>
+    </div>
+    <div class="feature">
+        <h2>Safe on many instances</h2>
+        <p>Each occurrence is claimed atomically in the store and run under a lease, so ten instances of your app still send one digest.</p>
+    </div>
+    <div class="feature">
+        <h2>Policies built in</h2>
+        <p>No self-overlap by default, misfire handling after downtime, retries with backoff, timeouts, and IANA time zones that follow daylight saving.</p>
+    </div>
+    <div class="feature">
+        <h2>A live dashboard</h2>
+        <p>Runs, progress, captured log output and history as they happen. Run now, pause, cancel, or change a schedule without a deploy.</p>
+    </div>
+    <div class="feature">
+        <h2>Your database</h2>
+        <p>EF Core stores for SQL Server, PostgreSQL and SQLite in their own schema, or the in-memory store for development and tests.</p>
+    </div>
+    <div class="feature">
+        <h2>Split it when you need to</h2>
+        <p>Run everything in one app, or workers in a service and the dashboard in an admin app. Everything goes through the store, and there's an HTTP API with a typed client.</p>
+    </div>
+</section>
+
+<section class="next">
+    <h2>Read on</h2>
+    <div class="cards">
+        @foreach (DocPage doc in DocsContent.Pages)
+        {
+            <a class="card" href="@($"docs/{doc.Slug}")">
+                <span class="card-title">@doc.Title</span>
+                <span class="card-text">@doc.Summary</span>
+            </a>
+        }
+    </div>
+</section>
+
+@code {
+    private const string Sample = """
+        ```csharp
+        [RecurringJob("0 */5 * * * *", Name = "send-digest", MaxAttempts = 3)]
+        public sealed class SendDigestJob(IMailer mailer) : IJob
+        {
+            public async Task ExecuteAsync(JobContext context, CancellationToken ct)
+            {
+                int sent = await mailer.SendDigestsAsync(ct);
+                context.ReportProgress(100, $"Sent {sent} digests");
+            }
+        }
+
+        // Program.cs
+        builder.Services.AddNovis(novis => novis
+            .UseSqlServerStore(connectionString)
+            .AddJobs()); // generated from your job classes
+        builder.Services.AddNovisDashboard();
+
+        app.MapNovisDashboard("/novis");
+        ```
+        """;
+}

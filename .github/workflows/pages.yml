@@ -1,0 +1,52 @@
+name: Docs site
+
+# Builds the docs site and its live demo (site/build.ps1) and publishes them to GitHub Pages, at
+# https://joadan.github.io/Novis/. Needs Pages turned on with "GitHub Actions" as the source
+# (Settings → Pages). Pull requests build the site's projects in the Build workflow.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Build the site
+        shell: pwsh
+        run: ./site/build.ps1 -BasePath "/${{ github.event.repository.name }}/" -Output _site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

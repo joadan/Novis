@@ -1,0 +1,43 @@
+@page "/demo"
+@page "/demo/{*rest}"
+@inject NavigationManager Navigation
+
+@*
+    The demo is a separate app in demo/. A link to it from a docs page is inside this app's base
+    address, so the router catches it; this page hands the address to the browser, which loads the
+    demo's own page. If this app was itself loaded at a demo address, the demo isn't deployed here
+    (as with `dotnet run` on this project alone), and loading it again would loop.
+*@
+<PageTitle>Live demo · Novis</PageTitle>
+<div class="narrow">
+    @if (_missing)
+    {
+        <h1>The demo isn't here</h1>
+        <p>
+            The live demo is published next to this site by <code>site/build.ps1</code>. To run it on its own:
+            <code>dotnet run --project site/Novis.Docs.Demo</code>.
+        </p>
+    }
+    else
+    {
+        <p>Opening the live demo…</p>
+    }
+</div>
+
+@code {
+    private bool _missing;
+
+    [Parameter] public string? Rest { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Navigation.Uri == Startup.Uri)
+        {
+            _missing = true;
+            return;
+        }
+
+        string path = Navigation.ToBaseRelativePath(Navigation.Uri);
+        Navigation.NavigateTo(path.StartsWith("demo/", StringComparison.Ordinal) ? path : "demo/", forceLoad: true);
+    }
+}

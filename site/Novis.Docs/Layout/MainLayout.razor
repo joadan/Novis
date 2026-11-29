@@ -1,0 +1,28 @@
+@inherits LayoutComponentBase
+
+<a class="skip" href="#content">Skip to content</a>
+<header class="topbar">
+    <div class="topbar-inner">
+        <a class="brand" href="">
+            <span class="brand-mark" aria-hidden="true">N</span>
+            <span>Novis</span>
+        </a>
+        <nav class="topnav" aria-label="Site">
+            <NavLink href="docs/getting-started" Match="NavLinkMatch.Prefix" ActiveClass="active" class="topnav-docs">Docs</NavLink>
+            <NavLink href="cron" ActiveClass="active">Cron playground</NavLink>
+            <a href="demo/" target="_top">Live demo</a>
+            <a href="@DocsContent.Repository">GitHub</a>
+        </nav>
+    </div>
+</header>
+
+<main id="content" tabindex="-1">
+    @Body
+</main>
+
+<footer class="footer">
+    <div class="footer-inner">
+        <span>Novis is open source under the <a href="@($"{DocsContent.Repository}/blob/master/LICENSE")">MIT license</a>.</span>
+        <span>This site is a Blazor WebAssembly app, like the dashboard.</span>
+    </div>
+</footer>

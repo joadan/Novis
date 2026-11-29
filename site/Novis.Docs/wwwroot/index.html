@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Novis</title>
+    <meta name="description" content="Novis: attribute-defined recurring jobs for .NET, with pluggable storage, safe on many instances, and a live Blazor dashboard." />
+    <!-- site/build.ps1 sets the published base path (/Novis/ on GitHub Pages). -->
+    <base href="/" />
+    <script>
+        // GitHub Pages answers a deep link (docs/jobs) with 404.html, which keeps the address and
+        // loads this page; put the address back before the router reads it.
+        (function () {
+            try {
+                var target = sessionStorage.getItem("novis-redirect");
+                if (target) {
+                    sessionStorage.removeItem("novis-redirect");
+                    history.replaceState(null, "", target);
+                }
+            } catch (e) { }
+        })();
+    </script>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="css/site.css" />
+    <script type="importmap"></script>
+</head>
+<body>
+    <div id="app">
+        <div class="loading" role="status">
+            <span class="brand-mark" aria-hidden="true">N</span>
+            <span>Loading the Novis docs…</span>
+        </div>
+    </div>
+    <noscript><p class="noscript">This site is a Blazor WebAssembly app and needs JavaScript. The docs are also in the repository: <a href="https://github.com/joadan/Novis/tree/master/site/Novis.Docs/Content">site/Novis.Docs/Content</a>.</p></noscript>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+</body>
+</html>

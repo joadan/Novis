@@ -7,7 +7,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 
-using Novis.Dashboard.Server.Client;
+using Novis.Dashboard.Client;
 using Novis.Dashboard.Formatting;
 using Novis.Dashboard.Server.Hosting;
 using Novis.Storage;

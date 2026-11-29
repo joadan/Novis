@@ -1,0 +1,45 @@
+@page "/docs/{Slug}"
+
+@if (_page is null)
+{
+    <NotFound />
+}
+else
+{
+    <PageTitle>@_page.Title · Novis</PageTitle>
+    <HeadContent><meta name="description" content="@_page.Summary" /></HeadContent>
+    <div class="docs">
+        <DocsNav />
+        <article class="prose">
+            <h1>@_page.Title</h1>
+            @((MarkupString)DocsContent.HtmlOf(_page))
+            <nav class="pager" aria-label="Pages">
+                @if (_previous is not null)
+                {
+                    <a class="pager-prev" href="@($"docs/{_previous.Slug}")"><span>Previous</span>@_previous.Title</a>
+                }
+                @if (_next is not null)
+                {
+                    <a class="pager-next" href="@($"docs/{_next.Slug}")"><span>Next</span>@_next.Title</a>
+                }
+            </nav>
+            <p class="edit"><a href="@DocsContent.SourceUrl(_page)">Edit this page on GitHub</a></p>
+        </article>
+    </div>
+}
+
+@code {
+    private DocPage? _page;
+    private DocPage? _previous;
+    private DocPage? _next;
+
+    [Parameter] public string Slug { get; set; } = "";
+
+    protected override void OnParametersSet()
+    {
+        _page = DocsContent.Find(Slug);
+        int index = _page is null ? -1 : DocsContent.Pages.ToList().IndexOf(_page);
+        _previous = index > 0 ? DocsContent.Pages[index - 1] : null;
+        _next = index >= 0 && index < DocsContent.Pages.Count - 1 ? DocsContent.Pages[index + 1] : null;
+    }
+}

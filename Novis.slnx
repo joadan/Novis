@@ -25,6 +25,10 @@
   <Folder Name="/tools/">
     <Project Path="tools/Novis.EntityFrameworkCore.Design/Novis.EntityFrameworkCore.Design.csproj" />
   </Folder>
+  <Folder Name="/site/">
+    <Project Path="site/Novis.Docs/Novis.Docs.csproj" />
+    <Project Path="site/Novis.Docs.Demo/Novis.Docs.Demo.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Novis.Samples.Admin/Novis.Samples.Admin.csproj" />
     <Project Path="samples/Novis.Samples.Admin.WebAssembly/Novis.Samples.Admin.WebAssembly.csproj" />

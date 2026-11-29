@@ -1,23 +1,21 @@
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Options;
-
 using Novis.Storage;
 
-namespace Novis.Dashboard.Server.Client;
+namespace Novis.Dashboard.Client;
 
 /// <summary>
 /// The <see cref="IJobDashboardClient"/> for a dashboard hosted next to the store: calls the
-/// in-process APIs directly and applies the error-detail setting.
+/// in-process APIs directly. Used by the Blazor Server dashboard and by the docs site's demo, which
+/// runs Novis in the browser.
 /// </summary>
+/// <remarks><c>showErrorDetails</c>: whether failed runs keep their exception details (stack traces).</remarks>
 internal sealed class InProcessDashboardClient(
     IJobMonitor monitor,
     IJobManager manager,
     IJobEventBus events,
     IJobEventStore eventStore,
-    IOptions<NovisDashboardOptions> options,
-    IHostEnvironment environment) : IJobDashboardClient
+    bool showErrorDetails) : IJobDashboardClient
 {
-    private readonly bool _showErrorDetails = options.Value.ShowErrorDetails ?? environment.IsDevelopment();
+    private readonly bool _showErrorDetails = showErrorDetails;
 
     public async Task<IReadOnlyList<JobSummary>> GetJobsAsync(CancellationToken cancellationToken)
     {

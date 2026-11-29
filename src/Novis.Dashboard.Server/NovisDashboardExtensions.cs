@@ -6,9 +6,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-using Novis.Dashboard.Server.Client;
+using Novis.Dashboard.Client;
 using Novis.Dashboard.Server.Components;
 using Novis.Dashboard.Server.Hosting;
+using Novis.Storage;
 
 namespace Novis.Dashboard.Server;
 
@@ -42,7 +43,13 @@ public static class NovisDashboardExtensions
         services.AddRazorComponents().AddInteractiveServerComponents();
         services.AddDashboardComponents(static sp =>
             new DashboardSettings(sp.GetRequiredService<IOptions<NovisDashboardOptions>>().Value.DisplayTimeZone ?? TimeZoneInfo.Local));
-        services.TryAddScoped<IJobDashboardClient, InProcessDashboardClient>();
+        services.TryAddScoped<IJobDashboardClient>(static sp => new InProcessDashboardClient(
+            sp.GetRequiredService<IJobMonitor>(),
+            sp.GetRequiredService<IJobManager>(),
+            sp.GetRequiredService<IJobEventBus>(),
+            sp.GetRequiredService<IJobEventStore>(),
+            sp.GetRequiredService<IOptions<NovisDashboardOptions>>().Value.ShowErrorDetails
+                ?? sp.GetRequiredService<IHostEnvironment>().IsDevelopment()));
         return services;
     }
 
