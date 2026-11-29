@@ -4,96 +4,71 @@
 <HeadContent><meta name="description" content="Novis: recurring jobs for .NET, declared on the class that runs them. Safe on many instances, with retries, time zones, and a live Blazor dashboard." /></HeadContent>
 
 <section class="hero">
-    <p class="kicker"><span>Novis</span><span class="rule" aria-hidden="true"></span><span>A job scheduler for .NET</span></p>
-    <h1>Every job on time,<br /><em>exactly once.</em></h1>
-    <div class="hero-foot">
-        <p class="lede">
-            Put a cron schedule on the class that does the work. Novis runs each occurrence once,
-            however many instances you deploy, with retries, timeouts and time zones, and a live
-            dashboard to watch and steer it.
-        </p>
-        <div class="hero-actions">
-            <a class="button primary" href="docs/getting-started">Read the guide</a>
-            <a class="button" href="demo/" target="_top">Open the live demo</a>
-            <p class="hero-meta">.NET 10 · MIT license · preview</p>
-        </div>
+    <p class="pill"><span class="pill-dot" aria-hidden="true"></span>Preview · .NET 10 · MIT</p>
+    <h1>Recurring jobs for .NET,<br /><span class="muted">exactly once.</span></h1>
+    <p class="lede">
+        Put a cron schedule on the class that does the work. Novis runs each occurrence once across
+        all your instances, with retries, timeouts and time zones, and a live dashboard to watch it.
+    </p>
+    <div class="actions">
+        <a class="button primary" href="docs/getting-started">Get started</a>
+        <a class="button ghost" href="demo/" target="_top">Live demo <span aria-hidden="true">→</span></a>
     </div>
 </section>
 
-<div class="band">
-    <DepartureBoard />
+<div class="wrap">
+    <NextRuns />
 </div>
 
-<section class="section route-section" aria-labelledby="route-title">
+<section class="section" aria-labelledby="route-title">
     <header class="section-head">
-        <p class="section-no">§ 1</p>
-        <h2 id="route-title">The route of a run</h2>
-        <p>Every run makes the same five stops. The store sits between them, so they can be one app or many.</p>
+        <p class="eyebrow">How it works</p>
+        <h2 id="route-title">Five steps from attribute to history</h2>
+        <p>The store sits between every step, so the scheduler, the workers and the dashboard can live in one app or many.</p>
     </header>
     <ol class="route">
-        <li>
-            <span class="stop" aria-hidden="true"></span>
-            <h3>Declared</h3>
-            <p>A class with <code>[RecurringJob]</code>. The build checks the cron, the name and the class, and registers it.</p>
-        </li>
-        <li>
-            <span class="stop" aria-hidden="true"></span>
-            <h3>Scheduled</h3>
-            <p>The scheduler writes one run per occurrence, in the job's time zone. A missed one is caught up once, or skipped.</p>
-        </li>
-        <li>
-            <span class="stop" aria-hidden="true"></span>
-            <h3>Claimed</h3>
-            <p>One worker claims it atomically and holds a lease. Ten instances, one run. A crashed worker's run is picked up again.</p>
-        </li>
-        <li>
-            <span class="stop" aria-hidden="true"></span>
-            <h3>Running</h3>
-            <p>In its own DI scope, with a cancellation token, a timeout, and progress and logs streamed to the dashboard.</p>
-        </li>
-        <li>
-            <span class="stop" aria-hidden="true"></span>
-            <h3>Recorded</h3>
-            <p>The outcome goes to history. A failure is retried with backoff until its attempts run out.</p>
-        </li>
+        <li><span class="route-no">01</span><h3>Declared</h3><p>A class with <code>[RecurringJob]</code>. The build checks its cron, name and constructor.</p></li>
+        <li><span class="route-no">02</span><h3>Scheduled</h3><p>One run per occurrence, in the job's time zone. Missed runs are caught up once, or skipped.</p></li>
+        <li><span class="route-no">03</span><h3>Claimed</h3><p>One worker claims it atomically and holds a lease. Ten instances still mean one run.</p></li>
+        <li><span class="route-no">04</span><h3>Running</h3><p>In its own DI scope, with a timeout and cancellation, streaming progress and logs.</p></li>
+        <li><span class="route-no">05</span><h3>Recorded</h3><p>The outcome goes to history. Failures are retried with backoff.</p></li>
     </ol>
 </section>
 
-<section class="section setup" aria-labelledby="setup-title">
+<section class="section" aria-labelledby="setup-title">
     <header class="section-head">
-        <p class="section-no">§ 2</p>
-        <h2 id="setup-title">The whole setup</h2>
-        <p>A job, two lines of registration, and a dashboard. Nothing to wire by hand.</p>
+        <p class="eyebrow">Setup</p>
+        <h2 id="setup-title">A job, two lines, a dashboard</h2>
     </header>
-    <div class="setup-grid">
+    <div class="setup">
         <ol class="steps">
-            <li><strong>Write the job.</strong> Any class that implements <code>IJob</code>. Its constructor gets your services.</li>
-            <li><strong>Add Novis.</strong> <code>AddJobs()</code> is written by the source generator, for every job in the project.</li>
-            <li><strong>Map the dashboard.</strong> Live runs, output, history, and run now, pause and edit schedule.</li>
+            <li><h3>Write the job</h3><p>Any class that implements <code>IJob</code>. Its constructor gets your services.</p></li>
+            <li><h3>Add Novis</h3><p><code>AddJobs()</code> is generated for every job in the project.</p></li>
+            <li><h3>Map the dashboard</h3><p>Live runs, output and history, with run now, pause and schedule edits.</p></li>
         </ol>
         <div class="setup-code">@((MarkupString)DocsContent.RenderSnippet(Sample))</div>
     </div>
 </section>
 
-<section class="section" aria-labelledby="ledger-title">
+<section class="section" aria-labelledby="features-title">
     <header class="section-head">
-        <p class="section-no">§ 3</p>
-        <h2 id="ledger-title">What you get</h2>
+        <p class="eyebrow">Features</p>
+        <h2 id="features-title">What you get</h2>
     </header>
-    <dl class="ledger">
-        <div><dt>Compile-time checks</dt><dd>A bad cron expression, a duplicate name or a job class Novis can't create is a build error, not a 3 a.m. surprise.</dd></div>
-        <div><dt>Exactly once</dt><dd>Occurrences are claimed atomically in the store and run under a renewed lease, on one instance or twenty.</dd></div>
-        <div><dt>Policies</dt><dd>No self-overlap by default, misfire handling after downtime, retries with backoff, timeouts, and IANA time zones through daylight saving.</dd></div>
-        <div><dt>A live dashboard</dt><dd>Progress and log output as they happen, history, run now, pause, cancel, and schedule changes without a deploy. Blazor Server or WebAssembly.</dd></div>
-        <div><dt>Your database</dt><dd>EF Core stores for SQL Server, PostgreSQL and SQLite, in their own schema with their own migrations. In memory for tests.</dd></div>
-        <div><dt>Room to grow</dt><dd>One app runs every role; or a worker service runs the jobs and an admin app shows them. An HTTP API with a typed client, and OpenTelemetry.</dd></div>
-    </dl>
+    <div class="features">
+        <div><h3>Compile-time checks</h3><p>A bad cron, a duplicate name or a job Novis can't create fails the build.</p></div>
+        <div><h3>Exactly once</h3><p>Occurrences are claimed atomically and run under a renewed lease, on one instance or twenty.</p></div>
+        <div><h3>Policies</h3><p>No self-overlap, misfire handling, retries with backoff, timeouts, and IANA time zones.</p></div>
+        <div><h3>Live dashboard</h3><p>Progress and logs as they happen. Run now, pause, cancel, edit a schedule. Server or WebAssembly.</p></div>
+        <div><h3>Your database</h3><p>EF Core stores for SQL Server, PostgreSQL and SQLite in their own schema, or in memory.</p></div>
+        <div><h3>Room to grow</h3><p>One app, or workers and an admin app apart. An HTTP API, a typed client, OpenTelemetry.</p></div>
+    </div>
 </section>
 
-<section class="section" aria-labelledby="contents-title">
+<section class="section" aria-labelledby="guide-title">
     <header class="section-head">
-        <p class="section-no">§ 4</p>
-        <h2 id="contents-title">The guide</h2>
+        <p class="eyebrow">Guide</p>
+        <h2 id="guide-title">Read the docs</h2>
     </header>
     <ol class="contents">
         @foreach (DocPage doc in DocsContent.Pages)
@@ -112,7 +87,7 @@
 
 <section class="closing">
     <h2>See it run before you install anything.</h2>
-    <p>The live demo runs Novis itself in your browser tab: scheduler, worker, store and dashboard.</p>
+    <p>The live demo runs Novis in your browser tab: scheduler, worker, store and dashboard.</p>
     <a class="button primary" href="demo/" target="_top">Open the live demo</a>
 </section>
 

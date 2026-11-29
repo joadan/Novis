@@ -14,7 +14,7 @@ else
         </aside>
         <article class="prose">
             <header class="chapter-head">
-                <p class="chapter-eyebrow"><span>Chapter @_page.Label</span><span class="rule" aria-hidden="true"></span><span>@DocsContent.Pages.Count.ToString("00")</span></p>
+                <p class="eyebrow">Guide · @_page.Label of @DocsContent.Pages.Count.ToString("00")</p>
                 <h1>@_page.Title</h1>
                 <p class="chapter-summary">@_page.Summary</p>
             </header>
@@ -22,14 +22,14 @@ else
             <nav class="pager" aria-label="Previous and next chapter">
                 @if (_previous is not null)
                 {
-                    <a class="pager-prev" href="@_previous.Href"><span>← Chapter @_previous.Label</span>@_previous.Title</a>
+                    <a class="pager-prev" href="@_previous.Href"><span>Previous</span>← @_previous.Title</a>
                 }
                 @if (_next is not null)
                 {
-                    <a class="pager-next" href="@_next.Href"><span>Chapter @_next.Label →</span>@_next.Title</a>
+                    <a class="pager-next" href="@_next.Href"><span>Next</span>@_next.Title →</a>
                 }
             </nav>
-            <p class="edit"><a href="@DocsContent.SourceUrl(_page)">Suggest a change to this page on GitHub</a></p>
+            <p class="edit"><a href="@DocsContent.SourceUrl(_page)">Edit this page on GitHub</a></p>
         </article>
         <aside class="outline" aria-label="On this page">
             @if (_rendered.Outline.Count > 0)

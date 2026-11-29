@@ -3,39 +3,39 @@
 @implements IAsyncDisposable
 
 @*
-    The live demo's sample jobs as a departure board: the next occurrence of each, computed with
+    The live demo's sample jobs and their next runs: the next occurrence of each, computed with
     Cronos (as the scheduler computes them) and counted down every second. Runs here are pretend: each
-    "runs" for about as long as its sample job takes, then the board moves on.
+    "runs" for about as long as its sample job takes, then the list moves on.
 *@
-<section class="board" aria-labelledby="board-title">
-    <header class="board-head">
-        <h2 id="board-title">Next departures</h2>
-        <p class="board-clock" aria-hidden="true">@Local(_now).ToString("HH:mm:ss", CultureInfo.InvariantCulture)</p>
-        <p class="board-zone">@ZoneName</p>
+<section class="runs" aria-labelledby="runs-title">
+    <header class="runs-head">
+        <h2 id="runs-title">Next runs</h2>
+        <span class="runs-rule" aria-hidden="true"></span>
+        <span class="runs-live"><span class="live-dot" aria-hidden="true"></span>live · @ZoneName</span>
     </header>
-    <div class="board-table" role="table" aria-label="The sample jobs' next runs">
-        <div class="board-row board-labels" role="row">
+    <div class="runs-table" role="table" aria-label="The sample jobs' next runs">
+        <div class="runs-row runs-labels" role="row">
             <span role="columnheader">Due</span>
             <span role="columnheader">Job</span>
-            <span role="columnheader" class="board-hide-s">Queue</span>
-            <span role="columnheader" class="board-hide-m">Schedule</span>
-            <span role="columnheader">Status</span>
+            <span role="columnheader" class="hide-s">Queue</span>
+            <span role="columnheader" class="hide-m">Schedule</span>
+            <span role="columnheader" class="runs-status">Status</span>
         </div>
         @foreach (Departure job in Ordered)
         {
-            <div class="board-row @(job.IsRunning(_now) ? "is-running" : "")" role="row" @key="job.Name">
-                <span role="cell" class="board-due">@(job.Due(_now) is { } due ? Local(due).ToString("HH:mm:ss", CultureInfo.InvariantCulture) : "--:--:--")</span>
-                <span role="cell" class="board-job">@job.Name</span>
-                <span role="cell" class="board-queue board-hide-s">@job.Queue</span>
-                <span role="cell" class="board-cron board-hide-m">@(job.Cron ?? "Run now only")</span>
-                <span role="cell" class="board-status">@Status(job)</span>
+            <div class="runs-row @(job.IsRunning(_now) ? "is-running" : "")" role="row" @key="job.Name">
+                <span role="cell" class="runs-due">@(job.Due(_now) is { } due ? Local(due).ToString("HH:mm:ss", CultureInfo.InvariantCulture) : "--:--:--")</span>
+                <span role="cell" class="runs-job">@job.Name</span>
+                <span role="cell" class="runs-queue hide-s">@job.Queue</span>
+                <span role="cell" class="runs-cron hide-m">@(job.Cron ?? "run now only")</span>
+                <span role="cell" class="runs-status">@Status(job)</span>
             </div>
         }
     </div>
-    <footer class="board-foot">
-        <span>Computed in your browser with Cronos, the parser Novis schedules with.</span>
-        <a href="demo/" target="_top">Watch these jobs really run in the live demo →</a>
-    </footer>
+    <p class="runs-foot">
+        The demo's sample jobs, scheduled in your browser by Cronos, the parser Novis uses.
+        <a href="demo/" target="_top">Watch them really run →</a>
+    </p>
 </section>
 
 @code {
@@ -52,7 +52,7 @@
         new("rebuild-search-index", "maintenance", null, null, TimeSpan.Zero),
     ];
 
-    private static string ZoneName => TimeZoneInfo.Local.Id == "UTC" ? "Times in UTC" : $"Times in {TimeZoneInfo.Local.Id}";
+    private static string ZoneName => TimeZoneInfo.Local.Id == "UTC" ? "UTC" : TimeZoneInfo.Local.Id;
 
     private IEnumerable<Departure> Ordered => _jobs
         .OrderBy(j => j.IsRunning(_now) ? 0 : j.Next is null ? 2 : 1)
@@ -101,16 +101,16 @@
     {
         if (job.IsRunning(_now))
         {
-            return "Running";
+            return "running";
         }
 
         if (job.Next is not { } next)
         {
-            return "On demand";
+            return "on demand";
         }
 
         TimeSpan wait = next - _now;
-        return wait.TotalSeconds < 1 ? "Due"
+        return wait.TotalSeconds < 1 ? "due"
             : wait.TotalSeconds < 60 ? $"in {(int)Math.Ceiling(wait.TotalSeconds)} s"
             : wait.TotalMinutes < 60 ? $"in {(int)wait.TotalMinutes} min"
             : wait.TotalHours < 24 ? $"in {(int)wait.TotalHours} h {wait.Minutes:00} min"
