@@ -6,8 +6,8 @@
 <header class="masthead">
     <div class="masthead-inner">
         <a class="brand" href="" aria-label="Novis home">
-            <Brand />
-            <span class="brand-name">Novis</span>
+            <Brand Size="22" />
+            <span class="brand-name">novis</span>
         </a>
         <nav class="masthead-nav" aria-label="Site">
             <a href="docs/getting-started" class="@(InGuide ? "active" : null)" aria-current="@(InGuide ? "page" : null)">Guide</a>
@@ -40,14 +40,11 @@
     @Body
 </main>
 
-<footer class="colophon">
-    <div class="colophon-inner">
-        <div class="colophon-brand">
-            <Brand Size="20" />
-            <span>Novis</span>
-        </div>
-        <p>Recurring jobs for .NET. Open source under the <a href="@($"{DocsContent.Repository}/blob/master/LICENSE")">MIT license</a>.</p>
-        <p class="colophon-note">This site is a Blazor WebAssembly app. It sets no cookies and loads nothing from other sites.</p>
+<footer class="footer">
+    <div class="footer-inner">
+        <span class="footer-brand"><Brand Size="16" /> novis</span>
+        <span>MIT license · <a href="@DocsContent.Repository">GitHub</a></span>
+        <span class="footer-note">No cookies, nothing loaded from other sites.</span>
     </div>
 </footer>
 

@@ -1,4 +1,4 @@
-// The few things the docs need from the browser: the theme, copy buttons, and the search shortcut.
+// The few things the docs need from the browser: the theme, copy buttons, and the search shortcuts (/ and Ctrl+K or ⌘K).
 // Event handlers are on the document, so they work for whatever Blazor renders.
 (function () {
     var root = document.documentElement;
@@ -57,9 +57,10 @@
     });
 
     document.addEventListener("keydown", function (event) {
-        if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
-        var target = event.target;
-        if (target.closest("input, textarea, select, [contenteditable]")) return;
+        var slash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey;
+        var commandK = (event.key === "k" || event.key === "K") && (event.ctrlKey || event.metaKey);
+        if (!slash && !commandK) return;
+        if (slash && event.target.closest("input, textarea, select, [contenteditable]")) return;
         var search = document.getElementById("site-search");
         if (search) {
             event.preventDefault();

@@ -1202,23 +1202,20 @@ paths), at `/Novis/`:
 - the cron playground, including the five-field hint;
 - phone width and dark mode, with no horizontal scroll.
 
-**Design (branch `docs-site-design`).** The first version looked like RioCharts' docs (Inter, a blue
-accent, a two-column hero with a dark code window, a three-card feature grid). The site now has a look
-of its own, taken from timetables, since Novis is about time:
-- **Paper and ink.** A warm paper ground, near-black ink, and one burnt-orange accent. Hairline and
-  double rules instead of shadows, and 4–6 px corners. Light and dark themes, with a toggle that's
-  remembered and applied before the first paint.
-- **Type.** Serif headings (Iowan Old Style or Palatino, whichever the system has) and monospaced
-  labels and numbering (Cascadia Mono or SF Mono). The fonts are the system's own, so the site loads
-  nothing from other sites.
-- **Home page.**
-  - A departure board of the demo's sample jobs: Cronos computes their next runs in the browser, and
-    the board counts down every second and shows a job running when it's due. Its runs are pretend;
-    the demo runs them for real.
-  - A "route of a run" line with five stops: declared, scheduled, claimed, running, recorded.
-  - Numbered setup steps next to the code, a ledger of features, and the chapters as a table of contents.
-- **Mark.** A dial with its hand on an orange dot, the next occurrence. The dashboard keeps its own
-  look; the demo's banner uses the site's.
+**Design.** The first version looked like RioCharts' docs (Inter, a blue accent, a two-column hero with
+a dark code window, a three-card feature grid). A timetable look came next (branch
+`docs-site-design`: paper, serif, double rules). The owner then asked for something modern and
+slim, and chose "monochrome minimal" (branch `docs-site-minimal`):
+- **Colour.** White or near-black, neutral greys, and 1px hairlines. One teal accent, used sparingly:
+  links, the active item, and "live" or "running".
+- **Type.** The system's sans (Segoe UI Variable or SF Pro), with tight tracking on headings, and
+  mono only for times, job names and code. Nothing loads from other sites.
+- **Layout.**
+  - A slim 52px header with a blurred background and a compact search (`/` or Ctrl+K / ⌘K).
+  - The home page has a small status pill, a two-line headline (the second line grey), and a
+    hairline "Next runs" list of the demo's jobs, still computed live with Cronos.
+  - Then five steps, the setup steps next to the code, a hairline feature grid, and the chapter list.
+- **Mark.** The dial, with a teal dot. The dashboard keeps its own look; the demo's banner uses the site's.
 
 **Reading.**
 - Chapters are numbered. A chapter page has the chapter list, the text, and "On this page" built
