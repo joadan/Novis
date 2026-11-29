@@ -1,4 +1,4 @@
-namespace Novis.Dashboard.Server.Components;
+namespace Novis.Dashboard.Components;
 
 /// <summary>Whether the current page is receiving live events; shown as the "Live" pill. One per circuit.</summary>
 internal sealed class LiveStatus

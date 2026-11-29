@@ -55,8 +55,17 @@
 
     private string? QueryFromUri()
     {
-        string query = new Uri(Navigation.Uri).Query;
-        return Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(query).TryGetValue("q", out var q) ? q.ToString() : null;
+        // Layouts can't use [SupplyParameterFromQuery], and WebUtilities isn't available in the browser.
+        foreach (string pair in new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int equals = pair.IndexOf('=', StringComparison.Ordinal);
+            if (equals > 0 && pair[..equals] == "q")
+            {
+                return Uri.UnescapeDataString(pair[(equals + 1)..].Replace('+', ' '));
+            }
+        }
+
+        return null;
     }
 
     private void SearchAsync() =>

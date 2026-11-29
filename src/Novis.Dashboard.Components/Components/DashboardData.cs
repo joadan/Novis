@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Novis.Dashboard.Server.Components;
+namespace Novis.Dashboard.Components;
 
 /// <summary>The color family of a status: maps to the status tokens in the stylesheet. Not supported API.</summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
@@ -78,6 +78,14 @@ internal sealed class DashboardData(IJobDashboardClient client, TimeProvider tim
 
     public static readonly TimeSpan StatsWindow = TimeSpan.FromHours(24);
 
+    /// <summary>How often the 24-hour counts are recounted in full.</summary>
+    public static readonly TimeSpan StatsRecount = TimeSpan.FromMinutes(5);
+
+    // Per page session (scoped): what earlier refreshes already read.
+    private readonly Dictionary<Guid, (long After, JobRunOutput? Latest)> _progress = [];
+    private DateTimeOffset? _countedUntil;
+    private (int Succeeded, int Failed) _counted;
+
     public IJobDashboardClient Client => client;
 
     public async Task<OverviewModel> LoadOverviewAsync(CancellationToken cancellationToken)
@@ -92,6 +100,11 @@ internal sealed class DashboardData(IJobDashboardClient client, TimeProvider tim
             IReadOnlyList<JobRunRecord> recent = (await client.GetHistoryAsync(
                 new JobHistoryQuery { JobName = job.Definition.Name, PageSize = StripLength }, cancellationToken).ConfigureAwait(false)).Items;
             rows.Add(Row(job, recent, active));
+        }
+
+        foreach (Guid gone in _progress.Keys.Where(id => !active.Any(r => r.Id == id)).ToList())
+        {
+            _progress.Remove(gone);
         }
 
         List<RunningItem> running = [];
@@ -176,16 +189,56 @@ internal sealed class DashboardData(IJobDashboardClient client, TimeProvider tim
     };
 
     /// <summary>The latest progress report of a run, if any.</summary>
+    /// <summary>
+    /// A run's latest progress report. Only output after what was read last time is fetched, so a
+    /// page refreshing every couple of seconds doesn't read a long run's whole output each time.
+    /// </summary>
     public async Task<JobRunOutput?> LatestProgressAsync(Guid runId, CancellationToken cancellationToken)
     {
-        IReadOnlyList<JobRunOutput> output = await client.GetOutputAsync(runId, 0, OutputScanLimit, cancellationToken).ConfigureAwait(false);
-        return output.LastOrDefault(o => o.Kind == JobRunOutputKind.Progress);
+        (long after, JobRunOutput? latest) = _progress.TryGetValue(runId, out var known) ? known : (0, null);
+        while (true)
+        {
+            IReadOnlyList<JobRunOutput> output = await client.GetOutputAsync(runId, after, OutputScanLimit, cancellationToken).ConfigureAwait(false);
+            if (output.Count == 0)
+            {
+                break;
+            }
+
+            after = output[^1].Sequence;
+            latest = output.LastOrDefault(o => o.Kind == JobRunOutputKind.Progress) ?? latest;
+            if (output.Count < OutputScanLimit)
+            {
+                break;
+            }
+        }
+
+        _progress[runId] = (after, latest);
+        return latest;
     }
 
-    /// <summary>Succeeded and failed attempts in the last 24 hours (capped at 10,000 records).</summary>
+    /// <summary>
+    /// Succeeded and failed attempts in the last 24 hours (each count capped at 10,000 records). The
+    /// window up to the last full count is reused for <see cref="StatsRecount"/>; each refresh counts
+    /// only what completed since, so the dashboard doesn't page through a day of history every few
+    /// seconds (over HTTP for the WebAssembly dashboard). Between recounts the far end of the window
+    /// lags by up to that long.
+    /// </summary>
     private async Task<(int Succeeded, int Failed)> CountRecentOutcomesAsync(CancellationToken cancellationToken)
     {
-        JobHistoryQuery query = new() { From = time.GetUtcNow() - StatsWindow, PageSize = StatsPageSize };
+        DateTimeOffset now = time.GetUtcNow();
+        if (_countedUntil is not { } until || now - until >= StatsRecount)
+        {
+            _counted = await CountAsync(now - StatsWindow, now, cancellationToken).ConfigureAwait(false);
+            _countedUntil = until = now;
+        }
+
+        (int succeeded, int failed) = await CountAsync(until, null, cancellationToken).ConfigureAwait(false);
+        return (_counted.Succeeded + succeeded, _counted.Failed + failed);
+    }
+
+    private async Task<(int Succeeded, int Failed)> CountAsync(DateTimeOffset from, DateTimeOffset? to, CancellationToken cancellationToken)
+    {
+        JobHistoryQuery query = new() { From = from, To = to, PageSize = StatsPageSize };
         (int succeeded, int failed) = (0, 0);
         for (int page = 0; page < StatsMaxPages; page++)
         {

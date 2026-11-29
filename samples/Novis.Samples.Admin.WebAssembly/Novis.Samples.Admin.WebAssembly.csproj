@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The admin app with the WebAssembly dashboard: a plain ASP.NET Core app, no Blazor setup. -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Novis\Novis.csproj" />
+    <ProjectReference Include="..\..\src\Novis.Dashboard.WebAssembly\Novis.Dashboard.WebAssembly.csproj" />
+    <ProjectReference Include="..\..\src\Novis.EntityFrameworkCore.Sqlite\Novis.EntityFrameworkCore.Sqlite.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Novis.Samples.Worker\SampleDatabase.cs" Link="SampleDatabase.cs" />
+  </ItemGroup>
+
+</Project>

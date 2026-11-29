@@ -13,12 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Novis\Novis.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- Served by the dashboard itself, so the package needs no static-asset setup in the host. -->
-    <EmbeddedResource Include="Assets\novis-dashboard.css" LogicalName="Novis.Dashboard.Server.novis-dashboard.css" />
+    <ProjectReference Include="..\Novis.Dashboard.Components\Novis.Dashboard.Components.csproj" />
   </ItemGroup>
 
   <ItemGroup>

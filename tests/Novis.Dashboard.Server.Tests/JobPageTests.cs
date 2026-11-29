@@ -6,8 +6,8 @@ using Microsoft.AspNetCore.Components;
 
 using Microsoft.Extensions.Logging;
 
-using Novis.Dashboard.Server.Components;
-using Novis.Dashboard.Server.Components.Pages;
+using Novis.Dashboard.Components;
+using Novis.Dashboard.Components.Pages;
 
 namespace Novis.Dashboard.Server.Tests;
 

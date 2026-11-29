@@ -27,18 +27,32 @@ internal sealed class FakeDashboardClient : IJobDashboardClient
     public Task<IReadOnlyList<JobRun>> GetActiveRunsAsync(string? jobName, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<JobRun>>([.. ActiveRuns.Where(r => jobName is null || r.JobName == jobName)]);
 
-    public Task<JobHistoryPage> GetHistoryAsync(JobHistoryQuery query, CancellationToken cancellationToken) =>
-        Task.FromResult(new JobHistoryPage(
+    /// <summary>Every history query, in order.</summary>
+    public List<JobHistoryQuery> HistoryQueries { get; } = [];
+
+    /// <summary>Every output request: the run and the sequence it asked after.</summary>
+    public List<(Guid RunId, long AfterSequence)> OutputRequests { get; } = [];
+
+    public Task<JobHistoryPage> GetHistoryAsync(JobHistoryQuery query, CancellationToken cancellationToken)
+    {
+        HistoryQueries.Add(query);
+        return Task.FromResult(new JobHistoryPage(
             [.. History
-                .Where(r => (query.JobName is null || r.JobName == query.JobName) && (query.From is null || r.CompletedAt >= query.From))
+                .Where(r => (query.JobName is null || r.JobName == query.JobName)
+                    && (query.From is null || r.CompletedAt >= query.From)
+                    && (query.To is null || r.CompletedAt < query.To))
                 .OrderByDescending(r => r.CompletedAt)
                 .Take(query.PageSize)],
             null));
+    }
 
     public Task<IReadOnlyList<JobServer>> GetServersAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<JobServer>>([.. Servers]);
 
-    public Task<IReadOnlyList<JobRunOutput>> GetOutputAsync(Guid runId, long afterSequence, int limit, CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<JobRunOutput>>([.. Output.Where(o => o.RunId == runId && o.Sequence > afterSequence).Take(limit)]);
+    public Task<IReadOnlyList<JobRunOutput>> GetOutputAsync(Guid runId, long afterSequence, int limit, CancellationToken cancellationToken)
+    {
+        OutputRequests.Add((runId, afterSequence));
+        return Task.FromResult<IReadOnlyList<JobRunOutput>>([.. Output.Where(o => o.RunId == runId && o.Sequence > afterSequence).Take(limit)]);
+    }
 
     /// <summary>Validates and computes occurrences like the scheduler, unless <see cref="NextRuns"/> are given.</summary>
     public Task<SchedulePreview> PreviewScheduleAsync(string cron, string? timeZoneId, int count, CancellationToken cancellationToken)

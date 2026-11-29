@@ -11,7 +11,7 @@ internal static class DashboardAssets
 
     private static readonly Lazy<(byte[] Content, string ETag)> Stylesheet = new(static () =>
     {
-        using Stream stream = typeof(DashboardAssets).Assembly.GetManifestResourceStream("Novis.Dashboard.Server.novis-dashboard.css")
+        using Stream stream = typeof(IJobDashboardClient).Assembly.GetManifestResourceStream("Novis.Dashboard.novis-dashboard.css")
             ?? throw new InvalidOperationException("The dashboard stylesheet is missing from the assembly.");
         using MemoryStream buffer = new();
         stream.CopyTo(buffer);

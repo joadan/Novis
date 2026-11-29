@@ -13,21 +13,22 @@ namespace Novis.AspNetCore;
 /// </summary>
 internal static class ApiAccess
 {
-    public static async ValueTask<object?> FilterAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
-    {
-        HttpContext http = context.HttpContext;
-        NovisApiOptions options = http.RequestServices.GetRequiredService<IOptions<NovisApiOptions>>().Value;
-        bool allowed = (options.AllowAnonymous ?? http.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment())
-            || http.User.Identity?.IsAuthenticated == true;
+    public static async ValueTask<object?> FilterAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
+        IsAllowed(context.HttpContext) ? await next(context).ConfigureAwait(false) : await RefuseAsync(context.HttpContext).ConfigureAwait(false);
 
-        return allowed ? await next(context).ConfigureAwait(false) : await RefuseAsync(http).ConfigureAwait(false);
+    /// <summary>Whether the caller may use the API (and the WebAssembly dashboard's page).</summary>
+    public static bool IsAllowed(HttpContext http)
+    {
+        NovisApiOptions options = http.RequestServices.GetRequiredService<IOptions<NovisApiOptions>>().Value;
+        return (options.AllowAnonymous ?? http.RequestServices.GetRequiredService<IHostEnvironment>().IsDevelopment())
+            || http.User.Identity?.IsAuthenticated == true;
     }
 
     /// <summary>
     /// Refuses an anonymous caller: the host's challenge when it has an authentication scheme (a bearer
     /// handler answers 401 with <c>WWW-Authenticate</c>), else a bare 401.
     /// </summary>
-    private static async Task<IResult> RefuseAsync(HttpContext context)
+    public static async Task<IResult> RefuseAsync(HttpContext context)
     {
         IAuthenticationSchemeProvider? schemes = context.RequestServices.GetService<IAuthenticationSchemeProvider>();
         bool canChallenge = schemes is not null && await schemes.GetDefaultChallengeSchemeAsync().ConfigureAwait(false) is not null;

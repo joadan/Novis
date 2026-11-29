@@ -1062,3 +1062,86 @@ OutputItemType="Analyzer" ReferenceOutputAssembly="false" />`. The generator's
 **Checked by hand:** `dotnet pack src/Novis` puts `Novis.Generators.dll` and `Cronos.dll` in
 `analyzers/dotnet/cs`; a console app referencing that package gets `AddJobs()`, and a five-field
 cron is a compile error at the attribute. No release workflow packs it yet.
+
+## WebAssembly dashboard (branch `dashboard-webassembly`)
+
+`Design.md` says "Blazor Server is the primary path; WASM shell for non-Blazor hosts", with the
+components shared "behind IJobDashboardClient (in-process + HTTP implementations)". The package names
+follow the plan in "Dashboard, first version" above.
+
+**Packages**
+
+| Package | What it is |
+|---|---|
+| `Novis.Dashboard.Components` | The pages, layout and components, `IJobDashboardClient`, and its HTTP implementation (`HttpDashboardClient`, over `INovisClient`). A Razor class library with no server dependencies, so it runs in the browser. A dependency of the two below, not installed on its own. |
+| `Novis.Dashboard.Server` | As before: the Blazor Server host (`AddNovisDashboard`, `MapNovisDashboard`), the in-process client and the authorization options. Its pages now come from the components package (`AddAdditionalAssemblies`). |
+| `Novis.Dashboard.WebAssembly` | Serves the dashboard as a prebuilt WebAssembly app from any ASP.NET Core app, plus the HTTP API it runs on. |
+| `Novis.Dashboard.WebAssembly.App` | Not a package: the Blazor WebAssembly app. The package above publishes it while it builds and embeds the published files. |
+
+`IJobDashboardClient` moved from namespace `Novis.Dashboard.Server` to `Novis.Dashboard`. Nothing had
+been released, so there's no compatibility shim.
+
+**Hosting: served by the host, from embedded files.** `app.MapNovisDashboard("/novis")` (namespace
+`Novis.Dashboard.WebAssembly`) maps a route group with the API at `/novis/api` and a catch-all route.
+The catch-all serves the app's files, or the app's page for any other path, so the app's router can
+take over. The page's `<base href>` is set to the host's path base plus the dashboard's path. The
+returned group takes `RequireAuthorization(...)` for the page, the files and the API together.
+`AddNovisDashboard()` turns on the Dashboard role (the event poller behind the API's event stream) and
+configures the API.
+
+Considered and not done:
+- *The host as a Blazor Web App with `InteractiveWebAssembly` components.* That only serves hosts that
+  are already Blazor apps, which is what the Blazor Server package is for.
+- *A static web asset package.* It needs the Web SDK and `MapStaticAssets` in the host, which is the
+  setup Design.md wants to avoid ("non-Blazor hosts"). The Blazor Server package already has to ask for
+  `RequiresAspNetWebAssets`.
+
+**Embedding.** `Novis.Dashboard.WebAssembly.csproj` runs `Publish` on the app after the app's project
+reference is built, without passing on the host's target framework. Both target frameworks ask for the
+same publish, which MSBuild runs once. It embeds `wwwroot`: the Brotli copy of each file where publish
+made one (`app.br/<path>`), else the file itself (`app/<path>`). That's about 3 MB per target
+framework instead of 9.5 MB. A browser that doesn't accept Brotli (rare; some browsers over plain
+HTTP) gets the file decompressed once and kept in memory. The publish builds the app (incrementally):
+with `NoBuild=true` it skipped the steps that fill in `index.html`'s fingerprint placeholders and
+compress the files.
+
+**Caching.** Every file is served with an ETag and `Cache-Control: no-cache`. A browser revalidates
+on each load (304s) and downloads again only after the host is upgraded. The `_framework` files are
+fingerprinted and could be cached for a year, but not every file is, and revalidation is cheap.
+
+**Access.** The page checks the API's rule (`ApiAccess`, `NovisApiOptions.AllowAnonymous`): anonymous
+only in Development, otherwise any signed-in user, narrowed with the group. Endpoint filters don't run
+for a plain `RequestDelegate` endpoint, so the page calls the rule itself. The other files (scripts,
+`.wasm`, the stylesheet) hold no data and are served to anyone the group's own authorization lets
+through.
+
+**Trimming.** The app is trimmed when it's published. Razor's generated router code passes page and
+layout types as `Type` (IL2111, suppressed in the components project). Trimming dropped the layout's
+constructor, which left the page blank, so the app roots the components assembly
+(`TrimmerRootAssembly`).
+
+**Load over HTTP.** In process, the overview could afford two things on every refresh, which comes
+every 2 s while something runs: paging through a day of history (up to 20 × 500 records) and reading
+each running job's output from the start. Over HTTP that came to about 170 requests in 20 s.
+`DashboardData` (one per page session) now:
+- counts the whole 24 hours at most every 5 minutes (`StatsRecount`), and in between only what
+  completed since. `From` is inclusive and `To` exclusive, so the two parts don't overlap; the far end
+  of the window lags by up to 5 minutes;
+- reads a running job's output only after the last sequence it saw.
+
+Both dashboards get this.
+
+**Time zone.** The WebAssembly dashboard shows times in the browser's time zone (`TimeZoneInfo.Local`
+in the browser). The Blazor Server one keeps `NovisDashboardOptions.DisplayTimeZone`, the server's
+time zone by default. Components get the zone from `DashboardSettings`, which each host registers.
+
+**Checked in a browser** with `pwsh samples/run-two-process.ps1 -WebAssembly`:
+- the overview, with live counts and progress;
+- a job page;
+- Run now from the browser reaching the worker;
+- the run's progress following live over server-sent events.
+
+**Not yet:**
+- the docs site's live demo, with Novis running in the browser on the in-memory store with this app;
+- a size budget for the app;
+- caching fingerprinted files for longer.

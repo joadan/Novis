@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Novis.AspNetCore.Tests" />
+    <InternalsVisibleTo Include="Novis.Dashboard.WebAssembly" />
   </ItemGroup>
 
 </Project>

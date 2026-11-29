@@ -1,9 +1,8 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.Options;
 
-using Novis.Dashboard.Server.Formatting;
+using Novis.Dashboard.Formatting;
 
-namespace Novis.Dashboard.Server.Components;
+namespace Novis.Dashboard.Components;
 
 /// <summary>
 /// Base for pages that stay current without a refresh. Once interactive, a page:
@@ -36,11 +35,11 @@ public abstract class LivePage : ComponentBase, IAsyncDisposable
     internal TimeProvider Time { get; set; } = default!;
 
     [Inject]
-    internal IOptions<NovisDashboardOptions> Options { get; set; } = default!;
+    internal DashboardSettings Settings { get; set; } = default!;
 
     internal IJobDashboardClient Client => Data.Client;
 
-    internal DashboardFormat Format => _format ??= new DashboardFormat(Options.Value.DisplayTimeZone ?? TimeZoneInfo.Local);
+    internal DashboardFormat Format => _format ??= new DashboardFormat(Settings.DisplayTimeZone);
 
     /// <summary>The time the page was last rendered for.</summary>
     internal DateTimeOffset Now { get; private set; }

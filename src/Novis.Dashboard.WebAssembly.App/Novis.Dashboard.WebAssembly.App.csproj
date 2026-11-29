@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!--
+    The dashboard as a Blazor WebAssembly app. Not a package: Novis.Dashboard.WebAssembly publishes it
+    while it builds and embeds the published files, which it then serves from the host app.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>false</IsAotCompatible>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The router finds pages and the layout through reflection (typeof in Razor's generated code,
+         see IL2111 in the components project); trimming them would leave the app blank. -->
+    <TrimmerRootAssembly Include="Novis.Dashboard.Components" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Novis.Dashboard.Components\Novis.Dashboard.Components.csproj" />
+  </ItemGroup>
+
+</Project>
