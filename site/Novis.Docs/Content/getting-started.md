@@ -2,9 +2,24 @@ Novis runs background jobs in .NET apps. A job is a class that implements `IJob`
 when it runs, and Novis does the rest: it schedules each occurrence, runs it once across all your
 instances, retries it if it fails, and shows it all on a live dashboard.
 
-> **Novis isn't on NuGet yet.** Until the first preview is published, reference the projects from
-> [the repository](https://github.com/joadan/Novis) to try it. The package names below are the ones
-> that will ship.
+> **Novis is in preview.** Its packages are on [NuGet](https://www.nuget.org/packages/Novis) as
+> prereleases, and APIs may change before 1.0. The [changelog](https://github.com/joadan/Novis/blob/master/CHANGELOG.md)
+> lists what each release changed.
+
+## Install
+
+```powershell
+dotnet add package Novis --prerelease
+```
+
+Add a store and a dashboard as you need them, for example:
+
+```powershell
+dotnet add package Novis.EntityFrameworkCore.SqlServer --prerelease
+dotnet add package Novis.Dashboard.Server --prerelease
+```
+
+All Novis packages share one version, so keep them on the same one.
 
 ## Packages
 
