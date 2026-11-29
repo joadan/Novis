@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Novis.Generators/Novis.Generators.csproj" />
     <Project Path="src/Novis/Novis.csproj" />
     <Project Path="src/Novis.AspNetCore/Novis.AspNetCore.csproj" />
     <Project Path="src/Novis.Client/Novis.Client.csproj" />
@@ -10,6 +11,7 @@
     <Project Path="src/Novis.EntityFrameworkCore.SqlServer/Novis.EntityFrameworkCore.SqlServer.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Novis.Generators.Tests/Novis.Generators.Tests.csproj" />
     <Project Path="tests/Novis.Storage.Contracts/Novis.Storage.Contracts.csproj" />
     <Project Path="tests/Novis.Tests/Novis.Tests.csproj" />
     <Project Path="tests/Novis.AspNetCore.Tests/Novis.AspNetCore.Tests.csproj" />

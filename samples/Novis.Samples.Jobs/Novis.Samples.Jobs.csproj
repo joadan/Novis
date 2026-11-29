@@ -9,6 +9,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Novis\Novis.csproj" />
+    <!-- A package reference to Novis brings the generator along; a project reference needs it named. -->
+    <ProjectReference Include="..\..\src\Novis.Generators\Novis.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

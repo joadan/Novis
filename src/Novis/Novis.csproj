@@ -14,6 +14,17 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Novis.Tests" />
+    <InternalsVisibleTo Include="Novis.Generators.Tests" />
+  </ItemGroup>
+
+  <!--
+    The source generator ships in this package as an analyzer, with Cronos next to it (it checks cron
+    expressions with the same parser as the scheduler). Every project that references Novis gets it.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Novis.Generators\Novis.Generators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="..\Novis.Generators\bin\$(Configuration)\netstandard2.0\Novis.Generators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+    <None Include="..\Novis.Generators\bin\$(Configuration)\netstandard2.0\Cronos.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 
 </Project>

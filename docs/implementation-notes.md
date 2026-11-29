@@ -269,13 +269,14 @@ always registered and return at once when their role is off, so `NovisOptions.Ro
 configuration. The scheduler resolves `JobScheduler` only when its role is on, so a process without
 the role never validates scheduler options.
 
-**Job registration (until the source generator).** `AddJob<TJob>()` reads the class's `[Job]` or
+**Job registration.** `AddJob<TJob>()` reads the class's `[Job]` or
 `[RecurringJob]` attribute and builds the definition: the name defaults to the class name, and
 `MaxAttempts > 1` gets a default backoff of 10 s × 2ⁿ capped at 10 min, since the attribute can't
 express it. Jobs are created with `ActivatorUtilities.CreateFactory` (constructor injection, no DI
 registration needed). `TJob` is annotated `[DynamicallyAccessedMembers(PublicConstructors)]`, so
 this stays trim- and AOT-safe. Duplicate names fail when the catalog is built. Configuration
-overrides (`Novis:Jobs:<name>`) came later, on branch `schedule-overrides`.
+overrides (`Novis:Jobs:<name>`) came later, on branch `schedule-overrides`. The source generator
+(branch `source-generator`) calls `AddJob<TJob>()` for every job class, so this stays the one runtime path.
 
 **Server registration.** Every process with any role upserts its `JobServer` (roles; queues and job
 names only for workers) every `HeartbeatInterval` (15 s), and removes it on shutdown.
@@ -1007,3 +1008,57 @@ released, or fail.
   client and in the endpoints. They could move into `Novis` when the WASM work touches both.
 - A `GET events/position` (or the position in a response header), so a client can start the stream
   exactly where a snapshot it loaded ends. Today it reloads after subscribing, as the sample does.
+
+## Source generator (branch `source-generator`)
+
+`Design.md` asks for discovery through a source generator, AOT-friendly and with compile-time
+validation. `Novis.Generators` (netstandard2.0, Roslyn 4.14, so the .NET 9.0.300 SDK or later) is
+not a package of its own: it ships inside the `Novis` package under `analyzers/dotnet/cs`, so every
+project that references Novis gets it.
+
+**What it generates.** In every assembly with at least one `[RecurringJob]` or `[Job]` class, an
+internal `NovisGeneratedJobs.AddJobs(this NovisBuilder)` in namespace `Novis` that calls
+`AddJob<TJob>()` for each valid job class, sorted by job name. An assembly without job classes gets
+nothing.
+
+- **Explicit, not automatic.** `AddNovis` doesn't pick the jobs up by itself; the host calls
+  `novis.AddJobs()`. A module initializer could register them silently, but then every test host and
+  every process would get every job, and the order of assembly loading would decide what is
+  registered.
+- **Internal, one per assembly.** A library of jobs exposes its own public method that calls its
+  `AddJobs()`, as `Novis.Samples.Jobs` does with `AddSampleJobs()`. A public generated method would
+  clash between assemblies (same name in the same namespace). Two assemblies with
+  `InternalsVisibleTo` between them, both with jobs, would see two `AddJobs()`; not handled.
+- **Same runtime path.** The generated code calls `AddJob<TJob>()`, which still reads the attribute
+  at runtime and creates the job with `ActivatorUtilities`. Generating constructor calls instead
+  (`new TJob(sp.GetRequiredService<A>(), ...)`) would drop that reflection but has to match
+  `ActivatorUtilities` on optional parameters, keyed services and several constructors; `AddJob<TJob>()`
+  is already trim- and AOT-safe, so it isn't worth it yet.
+
+**Compile errors.** Invalid jobs are reported and left out of `AddJobs()`; the valid ones are still
+registered, so one mistake doesn't hide every other error.
+
+| ID | When |
+|---|---|
+| NOVIS001 | The cron expression doesn't parse. Checked with Cronos, `CronFormat.IncludeSeconds`, the parser the scheduler uses, so the generator ships `Cronos.dll` next to itself. A five-field expression gets its own message. |
+| NOVIS002 | Two jobs in the assembly share a name (explicit, or the class name by default, also across namespaces). Across assemblies it still fails at startup. |
+| NOVIS003 | The class has a job attribute but doesn't implement `IJob`. |
+| NOVIS004 | The class is abstract or generic. |
+| NOVIS005 | The class, or a class containing it, is private or protected. |
+| NOVIS006 | No public constructor. |
+| NOVIS007 | `Name` is empty or white space, `MaxAttempts` < 1, or `TimeoutSeconds` < 0. |
+| NOVIS008 | Both `[RecurringJob]` and `[Job]` on one class (allowed by C#, since they're different attribute types). |
+
+**Not checked:** the time zone. The generator may run on .NET Framework (Visual Studio), where
+`TimeZoneInfo` knows only Windows IDs, so an IANA ID would be reported wrongly; it fails at startup
+as before. Classes that implement `IJob` without an attribute aren't reported; they may be
+registered by hand.
+
+**In this repo** projects reference Novis as a project, so the generator isn't brought along: a
+project with jobs adds `<ProjectReference Include="...Novis.Generators.csproj"
+OutputItemType="Analyzer" ReferenceOutputAssembly="false" />`. The generator's
+`GetDependencyTargetPaths` target passes `Cronos.dll` along as an analyzer too.
+
+**Checked by hand:** `dotnet pack src/Novis` puts `Novis.Generators.dll` and `Cronos.dll` in
+`analyzers/dotnet/cs`; a console app referencing that package gets `AddJobs()`, and a five-field
+cron is a compile error at the attribute. No release workflow packs it yet.
