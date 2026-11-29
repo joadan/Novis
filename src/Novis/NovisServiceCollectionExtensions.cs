@@ -23,7 +23,7 @@ public static class NovisServiceCollectionExtensions
     /// <code>
     /// builder.Services.AddNovis(novis => novis
     ///     .UseInMemoryStore()
-    ///     .AddJob&lt;SendDigestJob&gt;());
+    ///     .AddJobs()); // generated: every [RecurringJob] and [Job] class in this assembly
     /// builder.Services.Configure&lt;NovisOptions&gt;(o => o.Roles = NovisRoles.Worker);
     /// </code>
     /// </example>

@@ -21,7 +21,11 @@ public sealed class NovisBuilder
     /// Registers a job class marked with <see cref="RecurringJobAttribute"/> or <see cref="JobAttribute"/>.
     /// The class is created in a fresh DI scope for every run, with its constructor dependencies injected.
     /// </summary>
-    /// <remarks>Temporary until the source generator registers jobs at compile time.</remarks>
+    /// <remarks>
+    /// Usually not called directly: the Novis source generator adds an internal <c>AddJobs()</c> to
+    /// every assembly with job classes, which calls this for each of them. Call it yourself to register
+    /// only some of an assembly's jobs.
+    /// </remarks>
     /// <exception cref="InvalidOperationException">The class has no job attribute.</exception>
     public NovisBuilder AddJob<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TJob>()
         where TJob : class, IJob

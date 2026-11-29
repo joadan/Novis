@@ -12,7 +12,10 @@ Blazor Server dashboard is in `src/Novis.Dashboard.Server`; run `samples/Novis.S
 The EF Core stores are in `src/Novis.EntityFrameworkCore` plus one package per provider (`.SqlServer`,
 `.PostgreSql`, `.Sqlite`); `pwsh samples/run-two-process.ps1` runs a worker service and an admin app on
 one database. The HTTP API (minimal API endpoints, server-sent events) is in `src/Novis.AspNetCore` and
-its typed client in `src/Novis.Client`. Store behaviour is pinned by the contract suites in `tests/Novis.Storage.Contracts`; the
+its typed client in `src/Novis.Client`. The source generator (`src/Novis.Generators`, shipped inside
+the Novis package) finds job classes, reports mistakes as compile errors (NOVIS001–008) and
+generates an internal `AddJobs()`; a project in this repo with jobs references it as an analyzer
+(see `samples/Novis.Samples.Jobs`). The WebAssembly dashboard is on hold. Store behaviour is pinned by the contract suites in `tests/Novis.Storage.Contracts`; the
 SQL Server and PostgreSQL tests need Docker, or `NOVIS_TEST_SQLSERVER` / `NOVIS_TEST_POSTGRESQL`, and
 are skipped otherwise.
 Examples and samples must not use HVAC domains. Decisions and open questions are in
