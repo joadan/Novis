@@ -23,7 +23,8 @@ app.MapNovisDashboard("/novis");
 ```
 
 It's a self-contained Blazor app under its base path, with its own pages, styles and connection, so
-your app doesn't need to use Blazor or set anything else up.
+your app doesn't need to use Blazor or set anything else up. It sits alongside your app's own pages,
+controllers and endpoints, including a Blazor Web App with its own Razor components and antiforgery.
 
 ## WebAssembly
 

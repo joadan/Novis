@@ -80,6 +80,17 @@ public static class NovisDashboardExtensions
 
         return app.Map(path, dashboard =>
         {
+            // In a WebApplication the host's routing runs before this branch and may already have
+            // picked one of its own endpoints for this path (a 405, or a page that wants an
+            // antiforgery token for _blazor/negotiate). UseRouting below keeps an endpoint that is
+            // already set, so clear it and let the dashboard's own routing match.
+            dashboard.Use(static (context, next) =>
+            {
+                context.SetEndpoint(null);
+                context.Request.RouteValues.Clear();
+                return next(context);
+            });
+
             dashboard.Use(static async (context, next) =>
             {
                 NovisDashboardOptions options = context.RequestServices.GetRequiredService<IOptions<NovisDashboardOptions>>().Value;

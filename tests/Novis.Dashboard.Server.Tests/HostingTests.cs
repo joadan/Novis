@@ -1,6 +1,8 @@
 using System.Net;
 
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -26,6 +28,7 @@ public sealed class HostingTests
         Assert.Equal(HttpStatusCode.OK, page.StatusCode);
         Assert.Contains("<base href=\"/ops/jobs-dashboard/\"", html, StringComparison.Ordinal);
         Assert.Contains("<h1 class=\"nv-h1\">Overview</h1>", html, StringComparison.Ordinal);
+        Assert.Contains("Connecting", html, StringComparison.Ordinal); // not "Live" before the circuit is up
 
         HttpResponseMessage css = await http.GetAsync("/ops/jobs-dashboard/novis-dashboard.css", Ct);
         Assert.Equal(HttpStatusCode.OK, css.StatusCode);
@@ -57,7 +60,40 @@ public sealed class HostingTests
         Assert.Equal(HttpStatusCode.OK, (await http.SendAsync(request, Ct)).StatusCode);
     }
 
-    private static async Task<WebApplication> StartAsync(string environment, Action<NovisDashboardOptions>? configure = null)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Circuit_negotiates_in_a_host_with_endpoints_of_its_own(bool hostRazorComponents)
+    {
+        // A host whose own routing matches the dashboard's paths before the dashboard's branch runs:
+        // a catch-all GET (POST negotiate -> 405), or its own Razor components with a catch-all page
+        // and antiforgery (POST negotiate -> 400).
+        await using WebApplication app = await StartAsync("Development", host: app =>
+        {
+            app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+            app.UseAntiforgery();
+            if (hostRazorComponents)
+            {
+                app.MapRazorComponents<HostApp>();
+            }
+            else
+            {
+                app.MapGet("/{**path}", () => "host app");
+            }
+        });
+        using HttpClient http = Client(app);
+
+        HttpResponseMessage negotiate = await http.PostAsync("/ops/jobs-dashboard/_blazor/negotiate?negotiateVersion=1", null, Ct);
+        string body = await negotiate.Content.ReadAsStringAsync(Ct);
+        Assert.True(negotiate.StatusCode == HttpStatusCode.OK, $"{(int)negotiate.StatusCode}: {body}");
+        Assert.Contains("connectionToken", body, StringComparison.Ordinal);
+
+        HttpResponseMessage page = await http.GetAsync("/ops/jobs-dashboard", Ct);
+        Assert.Contains("<h1 class=\"nv-h1\">Overview</h1>", await page.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Contains("host app", await http.GetStringAsync("/elsewhere", Ct), StringComparison.Ordinal); // the host's own endpoints still work
+    }
+
+    private static async Task<WebApplication> StartAsync(string environment, Action<NovisDashboardOptions>? configure = null, Action<WebApplication>? host = null)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -65,8 +101,13 @@ public sealed class HostingTests
         builder.Services.AddNovis(novis => novis.UseInMemoryStore());
         builder.Services.Configure<NovisOptions>(o => o.Roles = NovisRoles.Dashboard);
         builder.Services.AddNovisDashboard(configure);
+        if (host is not null)
+        {
+            builder.Services.AddRazorComponents();
+        }
 
         WebApplication app = builder.Build();
+        host?.Invoke(app);
         app.MapNovisDashboard("/ops/jobs-dashboard");
         await app.StartAsync(Ct);
         return app;
@@ -76,4 +117,18 @@ public sealed class HostingTests
     {
         BaseAddress = new Uri(app.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.First()),
     };
+}
+
+/// <summary>A host app's own root component, standing in for a Blazor Web App's <c>App.razor</c>.</summary>
+public sealed class HostApp : ComponentBase
+{
+    protected override void BuildRenderTree(RenderTreeBuilder builder) => builder.AddMarkupContent(0, "<!DOCTYPE html><html><body>host app</body></html>");
+}
+
+/// <summary>A host page that matches any path, as a host's not-found or catch-all page can.</summary>
+[Route("/{*path}")]
+public sealed class HostCatchAllPage : ComponentBase
+{
+    [Parameter]
+    public string? Path { get; set; }
 }

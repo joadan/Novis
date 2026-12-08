@@ -3,6 +3,15 @@
 Novis's packages share one version, from [version.json](version.json) and the git height
 (Nerdbank.GitVersioning). Preview versions may change APIs; breaking changes are called out here.
 
+## Unreleased
+
+- **Dashboard (Blazor Server):** the live connection now works in a host that has endpoints of its own
+  (Razor components, controllers, a catch-all route). The host's routing could already pick one of its
+  endpoints for `{base}/_blazor/negotiate` before the dashboard's branch ran, so negotiation failed with
+  a 405 or an antiforgery error and run now, pause, cancel and live updates did nothing
+  ([#25](https://github.com/joadan/Novis/issues/25)).
+- **Dashboard:** the pill says "Connecting" until the page is live, instead of "Live" from the start.
+
 ## 0.1 preview
 
 The first preview on nuget.org.

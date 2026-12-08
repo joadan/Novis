@@ -122,7 +122,7 @@ public abstract class LivePage : ComponentBase, IAsyncDisposable
         {
             try
             {
-                Live.IsLive = true;
+                Live.State = LiveState.Live;
                 await foreach (JobEvent jobEvent in Client.SubscribeAsync(null, cancellationToken).ConfigureAwait(false))
                 {
                     if (IsRelevant(jobEvent))
@@ -139,7 +139,7 @@ public abstract class LivePage : ComponentBase, IAsyncDisposable
             catch (Exception)
 #pragma warning restore CA1031
             {
-                Live.IsLive = false;
+                Live.State = LiveState.Reconnecting;
                 _dirty = true; // events may have been missed
             }
 

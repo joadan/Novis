@@ -520,6 +520,13 @@ pages from the approved design, pause and resume, Run now, Cancel run, and Remov
   pipeline** (`app.Map`), with its own HTML document, router, `<base href>`, circuit
   (`/novis/_blazor`), and stylesheet. A host that has Blazor pages of its own isn't affected, the
   base path is configurable, and the dashboard's CSS can't leak into the host.
+- **The host's endpoint is cleared at the start of the branch.** In a `WebApplication` the host's
+  `UseRouting` runs before `app.Map`, so a host route (a catch-all, a Razor components page, a
+  method-mismatch 405) can already be the request's endpoint for `/novis/_blazor/negotiate`. The
+  branch's own `UseRouting` keeps an endpoint that is already set, so the dashboard's hub was never
+  reached (#25). The branch sets the endpoint to null and clears the route values first.
+  `HostingTests` cover a host with its own Razor components, antiforgery and status-code re-execute.
+  Embedding the pages in the host's own routing instead is #24.
 - **Blazor's framework script.** `_framework/blazor.web.js` comes from the host's static web
   assets, which the SDK only includes for projects it sees as Blazor apps. The package ships
   `buildTransitive/Novis.Dashboard.Server.props`, which sets `RequiresAspNetWebAssets=true` for the
@@ -559,7 +566,9 @@ can apply the same rule on the server later. Exception type and message are alwa
   - It also reloads every 2 s while a run is active, because progress and output aren't events,
     and every 15 s otherwise, because heartbeats aren't either.
   - It re-renders every second, so relative times and elapsed times move.
-  - The "Live" pill turns to "Reconnecting" when the subscription fails.
+  - The pill starts as "Connecting" (also what a prerendered page shows, so a circuit that never
+    connects doesn't claim to be live), turns to "Live" once the page subscribes, and to
+    "Reconnecting" when the subscription fails.
   - Prerendering doesn't start these loops.
 - **Run output** on the job page is read incrementally by run id (`GetOutputAsync` after the last
   sequence), keeps the last 500 lines, and ignores output from earlier attempts. The log panel stays
