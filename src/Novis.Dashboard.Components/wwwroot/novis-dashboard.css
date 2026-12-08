@@ -117,7 +117,7 @@
 .nv-topbar-end { flex: 1 1 200px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; }
 .nv-search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--nv-control-border); border-radius: 10px; padding: 0 12px; height: 40px; background: var(--nv-surface); min-width: 240px; }
 .nv-search:focus-within { border-color: var(--nv-accent); box-shadow: 0 0 0 3px var(--nv-accent-soft); }
-.nv-search input { border: 0; outline: none; font: inherit; flex: 1; background: transparent; color: var(--nv-ink); min-width: 0; }
+.nv-root .nv-search input { /* .nv-root so it beats .nv-root :focus-visible: the box shows the focus */ border: 0; outline: none; font: inherit; flex: 1; background: transparent; color: var(--nv-ink); min-width: 0; }
 .nv-live { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--nv-success-bg); color: var(--nv-success); font-weight: 600; font-size: 13px; }
 .nv-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--nv-success-mark); box-shadow: 0 0 0 4px rgba(23, 178, 106, 0.18); }
 .nv-live.nv-offline { background: var(--nv-paused-bg); color: var(--nv-paused); }
