@@ -37,6 +37,12 @@ public abstract class LivePage : ComponentBase, IAsyncDisposable
     [Inject]
     internal DashboardSettings Settings { get; set; } = default!;
 
+    /// <summary>Links inside the dashboard, from the <see cref="DashboardView"/> the page is in.</summary>
+    [CascadingParameter]
+    internal DashboardLinks? CascadedLinks { get; set; }
+
+    internal DashboardLinks Links => CascadedLinks ?? DashboardLinks.Standalone;
+
     internal IJobDashboardClient Client => Data.Client;
 
     internal DashboardFormat Format => _format ??= new DashboardFormat(Settings.DisplayTimeZone);

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- What installing the Novis.Dashboard.Server package does automatically; a project reference needs it spelled out. -->
+  <Import Project="..\..\src\Novis.Dashboard.Server\build\Novis.Dashboard.Server.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Novis\Novis.csproj" />
+    <ProjectReference Include="..\..\src\Novis.Dashboard.Server\Novis.Dashboard.Server.csproj" />
+    <ProjectReference Include="..\Novis.Samples.Jobs\Novis.Samples.Jobs.csproj" />
+  </ItemGroup>
+
+</Project>

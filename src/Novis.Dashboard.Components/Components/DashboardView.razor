@@ -1,0 +1,70 @@
+@using Novis.Dashboard.Components.Pages
+@inject NavigationManager Navigation
+@*
+    The whole dashboard in one component: it picks the page from Path, so it needs no routes of its
+    own. The standalone dashboard renders it from a catch-all page; a host app renders it (through
+    NovisDashboard in Novis.Dashboard.Server) from a page of its own, in its own layout.
+*@
+<div class="nv nv-root">
+    <CascadingValue Value="_links">
+        @if (TopBar != DashboardTopBar.None)
+        {
+            <DashboardHeader Mode="TopBar" Section="@(_route.Kind == DashboardRouteKind.Job ? "jobs" : "overview")" />
+        }
+        @switch (_route.Kind)
+        {
+            case DashboardRouteKind.Overview:
+                <Overview />
+                break;
+            case DashboardRouteKind.Job:
+                @* A new page per job, so moving from one job to another starts with that job's data. *@
+                <JobPage @key="_route.JobName" Name="@_route.JobName" />
+                break;
+            default:
+                <NotFound />
+                break;
+        }
+    </CascadingValue>
+</div>
+
+@code {
+    private DashboardLinks _links = DashboardLinks.Standalone;
+    private DashboardRoute _route;
+
+    /// <summary>
+    /// Where the dashboard lives, relative to the app's base address: empty when the dashboard is the
+    /// whole app, or a path such as <c>admin/jobs</c> when a host page embeds it.
+    /// </summary>
+    [Parameter]
+    public string? BasePath { get; set; }
+
+    /// <summary>The path inside the dashboard: empty for the overview, <c>jobs/{name}</c> for a job.</summary>
+    [Parameter]
+    public string? Path { get; set; }
+
+    /// <summary>How much of the dashboard's own top bar to show.</summary>
+    [Parameter]
+    public DashboardTopBar TopBar { get; set; }
+
+    /// <summary>
+    /// Whether an unknown path calls <see cref="NavigationManager.NotFound"/> (a 404 and the router's
+    /// not-found page) rather than only showing "Page not found". For the standalone dashboard, whose
+    /// router has that page; embedded, a host router may have none, which leaves a blank 404.
+    /// </summary>
+    [Parameter]
+    public bool UseRouterNotFound { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (_links.BasePath != (BasePath ?? "").Trim('/'))
+        {
+            _links = new DashboardLinks(BasePath);
+        }
+
+        _route = DashboardRoute.Parse(Path);
+        if (_route.Kind == DashboardRouteKind.NotFound && UseRouterNotFound)
+        {
+            Navigation.NotFound();
+        }
+    }
+}

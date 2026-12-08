@@ -11,6 +11,15 @@ Novis's packages share one version, from [version.json](version.json) and the gi
   a 405 or an antiforgery error and run now, pause, cancel and live updates did nothing
   ([#25](https://github.com/joadan/Novis/issues/25)).
 - **Dashboard:** the pill says "Connecting" until the page is live, instead of "Live" from the start.
+- **Dashboard (Blazor Server): embed it in your own Blazor app.** `<NovisDashboard BasePath Path>` puts
+  the dashboard on a page of a Blazor Web App, in its layout, under any route, with a compact or no top
+  bar. It applies the dashboard's access rules itself. The stylesheet is now also a static web asset,
+  `_content/Novis.Dashboard.Components/novis-dashboard.css`. See "Embedding the dashboard in your Blazor
+  app" in the docs and `samples/Novis.Samples.EmbeddedDashboard`
+  ([#24](https://github.com/joadan/Novis/issues/24)).
+- **Dashboard styles:** the theme tokens and base rules moved from `body.nv-body` to the dashboard's root
+  element, `.nv-root`. A host that set `data-theme` or overrode tokens on the body should do it on
+  `.nv-root` (or keep `data-theme` on the body, which still works).
 
 ## 0.1 preview
 

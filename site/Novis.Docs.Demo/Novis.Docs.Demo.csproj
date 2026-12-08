@@ -27,16 +27,4 @@
     <ProjectReference Include="..\..\samples\Novis.Samples.Jobs\Novis.Samples.Jobs.csproj" />
   </ItemGroup>
 
-  <!--
-    The dashboard's stylesheet is an embedded resource for the real hosts; here it's a static file,
-    copied in (and ignored by git) before static web assets are collected.
-  -->
-  <Target Name="CopyDashboardStylesheet" BeforeTargets="ResolveProjectStaticWebAssets">
-    <Copy SourceFiles="..\..\src\Novis.Dashboard.Components\Assets\novis-dashboard.css" DestinationFolder="wwwroot" SkipUnchangedFiles="true" />
-    <ItemGroup>
-      <Content Remove="wwwroot\novis-dashboard.css" />
-      <Content Include="wwwroot\novis-dashboard.css" />
-    </ItemGroup>
-  </Target>
-
 </Project>

@@ -1,0 +1,16 @@
+@inherits LayoutComponentBase
+
+<div class="shell">
+    <aside class="sidebar">
+        <div class="app-name">Shop admin</div>
+        <nav>
+            <NavLink href="" Match="NavLinkMatch.All">Home</NavLink>
+            <div class="nav-group">Admin</div>
+            <NavLink href="admin/jobs">Jobs</NavLink>
+        </nav>
+    </aside>
+    <div class="content">
+        <header class="app-header">Signed in as <strong>sample user</strong></header>
+        @Body
+    </div>
+</div>

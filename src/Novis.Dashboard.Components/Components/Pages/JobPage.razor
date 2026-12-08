@@ -1,10 +1,9 @@
-@page "/jobs/{Name}"
 @inherits LivePage
 
 <PageTitle>@Name · Novis</PageTitle>
 
 <main class="nv-main nv-main-tight" inert="@_editing">
-    <nav class="nv-breadcrumb" aria-label="Breadcrumb"><a href="./#jobs">Jobs</a> <span aria-hidden="true">/</span> @Name</nav>
+    <nav class="nv-breadcrumb" aria-label="Breadcrumb"><a href="@Links.Jobs">Jobs</a> <span aria-hidden="true">/</span> @Name</nav>
 
     @if (LoadError is { } error)
     {
@@ -14,7 +13,7 @@
     @if (_notFound)
     {
         <h1 class="nv-h1">@Name</h1>
-        <p class="nv-muted">There's no job with this name. It may have been removed, or no worker has published it yet. <a href="">Back to the overview</a></p>
+        <p class="nv-muted">There's no job with this name. It may have been removed, or no worker has published it yet. <a href="@Links.Overview">Back to the overview</a></p>
     }
     else if (_model is not { } model)
     {

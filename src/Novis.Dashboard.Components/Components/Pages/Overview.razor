@@ -1,4 +1,3 @@
-@page "/"
 @inherits LivePage
 
 <PageTitle>Overview · Novis</PageTitle>
@@ -59,7 +58,7 @@
                 }
                 @foreach (RunningItem item in model.Running)
                 {
-                    <a class="nv-running-item" href="@JobHref(item.Run.JobName)">
+                    <a class="nv-running-item" href="@Links.Job(item.Run.JobName)">
                         <div class="nv-running-top">
                             <span style="font-weight: 600">@item.Run.JobName</span>
                             <span class="nv-muted nv-small">@item.Run.WorkerId · started @(item.Run.StartedAt is { } s ? DashboardFormat.Relative(s, Now) : "just now")</span>
@@ -105,7 +104,7 @@
                         <div class="nv-attention nv-attention-failure">
                             <span style="font-weight: 600">@row.Name</span>
                             <span class="nv-small">Failed @row.ConsecutiveFailures times in a row@(row.LastFailure?.Error is { } e ? $" · {ShortType(e.Type)}: {e.Message}" : "")</span>
-                            <span><a href="@JobHref(row.Name)">Open job</a></span>
+                            <span><a href="@Links.Job(row.Name)">Open job</a></span>
                         </div>
                     }
                 }
@@ -142,7 +141,7 @@
                         {
                             <tr @key="row.Name">
                                 <td>
-                                    <a class="nv-job-link" href="@JobHref(row.Name)">@row.Name</a>
+                                    <a class="nv-job-link" href="@Links.Job(row.Name)">@row.Name</a>
                                     <div class="nv-cell-sub">queue @row.Job.Definition.Queue</div>
                                 </td>
                                 <td>
@@ -256,7 +255,6 @@
     internal static string Roles(NovisRoles roles) =>
         roles == NovisRoles.None ? "No roles" : string.Join(" + ", Enum.GetValues<NovisRoles>().Where(r => r is not NovisRoles.None and not NovisRoles.All && roles.HasFlag(r)));
 
-    internal static string JobHref(string jobName) => $"jobs/{Uri.EscapeDataString(jobName)}";
 
     internal static string ShortType(string type) => type[(type.LastIndexOf('.') + 1)..];
 

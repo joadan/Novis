@@ -40,7 +40,7 @@ internal static partial class DocsContent
         new(3, "schedules", "Schedules", "Cron with seconds, time zones, misfires, and changing a schedule."),
         new(4, "storage", "Storage", "The in-memory store and the EF Core stores for SQL Server, PostgreSQL and SQLite."),
         new(5, "hosting", "Hosting", "Roles, running workers apart from the dashboard, options, and telemetry."),
-        new(6, "dashboard", "Dashboard", "The Blazor Server and WebAssembly dashboards, and who may see them."),
+        new(6, "dashboard", "Dashboard", "The Blazor Server and WebAssembly dashboards, embedding one in your Blazor app, and who may see them."),
         new(7, "http-api", "HTTP API", "Endpoints, live events, and the typed .NET client."),
     ];
 

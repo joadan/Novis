@@ -1,0 +1,8 @@
+@page "/{*Path}"
+@* The standalone dashboard's only route: every path goes to the view, which picks the page. *@
+<DashboardView Path="@Path" UseRouterNotFound="true" />
+
+@code {
+    [Parameter]
+    public string? Path { get; set; }
+}
