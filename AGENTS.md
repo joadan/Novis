@@ -9,7 +9,8 @@ before adding or changing features. Record where the code differs from it in
 Early design. Core contracts are in `src/Novis`, with an in-memory store
 (`Novis.Storage.InMemory`), and the Scheduler and Worker roles wired up through `AddNovis`. The
 dashboard's pages are in `src/Novis.Dashboard.Components`, shared by the Blazor Server host
-(`src/Novis.Dashboard.Server`; run `samples/Novis.Samples.Dashboard` to see it) and the WebAssembly host
+(`src/Novis.Dashboard.Server`; run `samples/Novis.Samples.Dashboard` to see it, or
+`samples/Novis.Samples.EmbeddedDashboard` for `<NovisDashboard>` on a page of a host Blazor app) and the WebAssembly host
 (`src/Novis.Dashboard.WebAssembly`, which embeds the published `src/Novis.Dashboard.WebAssembly.App`;
 `pwsh samples/run-two-process.ps1 -WebAssembly`).
 The EF Core stores are in `src/Novis.EntityFrameworkCore` plus one package per provider (`.SqlServer`,

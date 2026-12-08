@@ -1,3 +1,5 @@
+using System.Security.Claims;
+
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -20,13 +22,22 @@ internal static class DashboardAuthorization
             return await authorize(context).ConfigureAwait(false);
         }
 
+        return await IsUserAllowedAsync(context.User, options, environment, context.RequestServices.GetService<IAuthorizationService>()).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The rules after the <see cref="NovisDashboardOptions.Authorize"/> callback, for a user rather than
+    /// a request: what the embedded dashboard (<see cref="NovisDashboard"/>) checks, since a live
+    /// connection has no request to pass to the callback. A policy without an authorization service refuses.
+    /// </summary>
+    public static async ValueTask<bool> IsUserAllowedAsync(ClaimsPrincipal user, NovisDashboardOptions options, IHostEnvironment environment, IAuthorizationService? authorization)
+    {
         if (options.AuthorizationPolicy is { } policy)
         {
-            IAuthorizationService authorization = context.RequestServices.GetRequiredService<IAuthorizationService>();
-            return (await authorization.AuthorizeAsync(context.User, policy).ConfigureAwait(false)).Succeeded;
+            return authorization is not null && (await authorization.AuthorizeAsync(user, policy).ConfigureAwait(false)).Succeeded;
         }
 
-        return (options.AllowAnonymous ?? environment.IsDevelopment()) || context.User.Identity?.IsAuthenticated == true;
+        return (options.AllowAnonymous ?? environment.IsDevelopment()) || user.Identity?.IsAuthenticated == true;
     }
 
     /// <summary>Refuses a request: a challenge (sign-in) for anonymous users when the host has a scheme, else 401/403.</summary>

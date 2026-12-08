@@ -1,6 +1,23 @@
-@page "/not-found"
+@inject LiveStatus Live
 <PageTitle>Not found · Novis</PageTitle>
 <main class="nv-main">
     <h1 class="nv-h1">Page not found</h1>
-    <p class="nv-muted"><a href="">Back to the overview</a></p>
+    <p class="nv-muted"><a href="@Links.Overview">Back to the overview</a></p>
 </main>
+
+@code {
+    [CascadingParameter]
+    private DashboardLinks? CascadedLinks { get; set; }
+
+    private DashboardLinks Links => CascadedLinks ?? DashboardLinks.Standalone;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // Nothing here follows events, but the page is connected once interactive; don't leave the
+        // pill on "Connecting".
+        if (firstRender && RendererInfo.IsInteractive && Live.State == LiveState.Connecting)
+        {
+            Live.State = LiveState.Live;
+        }
+    }
+}

@@ -1241,3 +1241,82 @@ slim, and chose "monochrome minimal" (branch `docs-site-minimal`):
 **Not yet:**
 - versioned docs (one version until there's a release);
 - a social card image for link previews.
+
+## Embedding the dashboard in a host's Blazor app (branch `dashboard-embedding`)
+
+Issue #24: an admin app that is a Blazor Web App wanted the dashboard under its own **Admin › Jobs**
+menu, in its own layout. Before this, the only way was an iframe (two headers, a second circuit).
+This fits Design.md as it stands ("shared Razor components behind IJobDashboardClient", Blazor Server
+as the primary path), so Design.md is unchanged.
+
+**One component picks the page.**
+- `DashboardView` (Components package) is the whole dashboard: the top bar and the page for `Path`
+  (`DashboardRoute.Parse`: empty → overview, `jobs/{name}` → job, else not found). `Overview` and
+  `JobPage` lost their `@page` routes, so a host's router never sees them and nothing clashes with the
+  host's routes.
+- The standalone dashboard (Blazor Server, WebAssembly app, docs demo) keeps its `Routes` with one
+  catch-all page, `DashboardPage` (`@page "/{*Path}"`), which renders the same view. Both modes run
+  the same code.
+- `JobPage` is rendered with `@key` = the job name, so moving from one job to another starts a fresh
+  page (its loops, output and model) instead of reusing the previous job's instance.
+- **Not found.** Standalone, an unknown path calls `NavigationManager.NotFound()` (.NET 10): a 404
+  and the router's `NotFoundPage` (`NotFoundPage.razor`, the not-found content inside the dashboard's
+  chrome). Embedded, the view only shows "Page not found" (status 200): a host router without a
+  `NotFoundPage` turned `NotFound()` into a blank 404. `DashboardView.UseRouterNotFound` picks this.
+  Standalone unknown paths used to be a bare 404 from endpoint routing (no page); now they show the
+  page.
+
+**Links** come from `DashboardLinks`, cascaded by the view: `{BasePath}/jobs/{name}`,
+`{BasePath}#jobs`, `{BasePath}?q=…#jobs`, relative to the app's `<base href>`. With an empty base path
+they're the old relative links (`jobs/{name}`, `./#jobs`), so the standalone markup is unchanged.
+Pages outside a view (tests) fall back to `DashboardLinks.Standalone`. The top bar's active section
+comes from the route, not from `ToBaseRelativePath`.
+
+**`NovisDashboard`** (Server package, namespace `Novis.Dashboard.Server`) is the public component:
+`BasePath`, `Path`, `TopBar` (`DashboardTopBar.Compact` by default; `Full`, `None`). The layout's top
+bar became `DashboardHeader`, with the compact mode (no brand, slimmer). Services are the existing
+`AddNovisDashboard()`; no new registration method was needed.
+- **Access.** The component applies `NovisDashboardOptions` itself (`DashboardAuthorization
+  .IsUserAllowedAsync`, shared with the middleware), reading the user from the cascading
+  `AuthenticationState`, else the `AuthenticationStateProvider`, else anonymous. So a page that
+  forgot `[Authorize]` doesn't expose run, pause and cancel. The `Authorize` callback takes an
+  `HttpContext`, which a circuit doesn't have: with only a callback set, the embedded dashboard
+  refuses and says to set `AuthorizationPolicy` (the plan said "document it"; refusing is safer than
+  silently falling back to "any signed-in user"). With both set, the policy applies when embedded.
+- **Render mode.** The host gives it (`@rendermode="InteractiveServer"` on the component or page).
+  When the component is neither interactive nor assigned a render mode (static SSR), it shows a
+  notice above the dashboard. While an interactive page prerenders, `AssignedRenderMode` is set, so
+  the notice doesn't flash (checked by `HostingTests`).
+
+**Styles.**
+- The stylesheet moved from `Assets/` to `wwwroot/`: still embedded for the standalone hosts, and now
+  a static web asset, `_content/Novis.Dashboard.Components/novis-dashboard.css`, that a host links
+  (with `@Assets[...]` for fingerprinting). The docs demo links that asset instead of copying the file.
+- Tokens and base rules moved from `body.nv-body` to the view's root, `.nv-root`. `.nv-body` keeps the
+  page background and typography for the standalone document (and the WebAssembly app's loading text).
+  Dark tokens apply on `.nv-root[data-theme=dark]` or under any `[data-theme=dark]` ancestor.
+- **Host bleed.** A host's element rules reach the dashboard's markup. `.nv-root :where(...)` rules
+  put back the browser defaults the design relies on (headings, paragraph and list margins, cell
+  borders and padding, label display and weight, control font, text-transform and letter-spacing,
+  legend, code). They weigh one class: enough to beat element rules, and the nv- rules after them win.
+  Checked in the sample against an opinionated stylesheet (serif body, brown headings, underlined
+  links, bordered cells, uppercase buttons); the cell borders and uppercase buttons leaked before
+  the resets. A host's class rules on our elements, or `!important`, aren't covered.
+- Dialog `z-index` stays 40/41. A host header with a higher z-index would sit above the backdrop;
+  not seen in the sample.
+
+**Sample:** `samples/Novis.Samples.EmbeddedDashboard`, a Blazor Web App with a sidebar layout and an
+Admin › Jobs page (port 5182). Checked in the browser: overview, the jobs table, job page, run now,
+pause, edit schedule, search, live updates, an unknown path; and the standalone sample and the docs
+demo for regressions.
+
+**Tests:** `DashboardViewTests` (page from path, links under a base path and standalone, search, top
+bar modes, moving between jobs, job names with spaces and slashes), `NovisDashboardTests` (access
+rules, the callback-only refusal, the non-interactive notice, the compact default), and a hosting
+test with a host page that embeds the dashboard (prerendered in the host's layout, links, no notice,
+the host's own circuit negotiates, unknown path). Cancel wasn't clicked in the browser; it goes
+through the same client call path as run now and pause.
+
+**Not yet:** a `<NovisStyles />` component (a `<link>` is enough); embedding the WebAssembly
+dashboard in a host's WebAssembly or Auto app (the view would work with the HTTP client, but
+`NovisDashboard` and its access rules are server-side).

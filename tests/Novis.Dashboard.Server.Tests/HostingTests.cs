@@ -3,6 +3,8 @@ using System.Net;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
+using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -36,6 +38,10 @@ public sealed class HostingTests
         Assert.NotNull(css.Headers.ETag);
 
         Assert.Equal(HttpStatusCode.NotFound, (await http.GetAsync("/", Ct)).StatusCode); // nothing leaks outside the base path
+
+        HttpResponseMessage unknown = await http.GetAsync("/ops/jobs-dashboard/no/such/page", Ct);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Contains("Page not found", await unknown.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -93,6 +99,38 @@ public sealed class HostingTests
         Assert.Contains("host app", await http.GetStringAsync("/elsewhere", Ct), StringComparison.Ordinal); // the host's own endpoints still work
     }
 
+    [Fact]
+    public async Task Host_page_embeds_the_dashboard_in_its_own_layout()
+    {
+        await using WebApplication app = await StartAsync("Development", host: app =>
+        {
+            app.UseAntiforgery();
+            app.MapRazorComponents<EmbeddingHostApp>().AddInteractiveServerRenderMode();
+        });
+        using HttpClient http = Client(app);
+
+        string overview = await http.GetStringAsync("/admin/jobs", Ct);
+        Assert.Contains("<nav class=\"host-menu\">", overview, StringComparison.Ordinal); // the host's layout
+        Assert.Contains("<h1 class=\"nv-h1\">Overview</h1>", overview, StringComparison.Ordinal);
+        Assert.Contains("nv-topbar-compact", overview, StringComparison.Ordinal);
+        Assert.Contains("href=\"admin/jobs#jobs\"", overview, StringComparison.Ordinal);
+        Assert.DoesNotContain("isn't interactive", overview, StringComparison.Ordinal); // prerendering an interactive page
+        Assert.Contains("<!--Blazor:{", overview, StringComparison.Ordinal);               // with its circuit marker
+        Assert.Contains("updates as they happen", overview, StringComparison.Ordinal);    // data loaded while prerendering
+
+        string job = await http.GetStringAsync("/admin/jobs/jobs/no-such-job", Ct);
+        Assert.Contains("no job with this name", job, StringComparison.Ordinal);
+
+        // An unknown dashboard path shows the dashboard's own not-found page in the host's layout: the
+        // host's router may have no not-found page of its own, which would leave a blank 404.
+        string unknown = await http.GetStringAsync("/admin/jobs/no/such/page", Ct);
+        Assert.Contains("host-menu", unknown, StringComparison.Ordinal);
+        Assert.Contains("Page not found", unknown, StringComparison.Ordinal);
+
+        HttpResponseMessage negotiate = await http.PostAsync("/_blazor/negotiate?negotiateVersion=1", null, Ct); // the host's circuit
+        Assert.Equal(HttpStatusCode.OK, negotiate.StatusCode);
+    }
+
     private static async Task<WebApplication> StartAsync(string environment, Action<NovisDashboardOptions>? configure = null, Action<WebApplication>? host = null)
     {
         WebApplicationBuilder builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
@@ -131,4 +169,41 @@ public sealed class HostCatchAllPage : ComponentBase
 {
     [Parameter]
     public string? Path { get; set; }
+}
+
+/// <summary>A host Blazor Web App's root: its own document and router.</summary>
+public sealed class EmbeddingHostApp : ComponentBase
+{
+    protected override void BuildRenderTree(RenderTreeBuilder builder)
+    {
+        builder.AddMarkupContent(0, "<!DOCTYPE html><html><head><base href=\"/\" /></head><body>");
+        builder.OpenComponent<Router>(1);
+        builder.AddComponentParameter(2, nameof(Router.AppAssembly), typeof(EmbeddingHostApp).Assembly);
+        builder.AddComponentParameter(3, nameof(Router.Found), (RenderFragment<RouteData>)(routeData => b =>
+        {
+            b.OpenComponent<RouteView>(0);
+            b.AddComponentParameter(1, nameof(RouteView.RouteData), routeData);
+            b.CloseComponent();
+        }));
+        builder.CloseComponent();
+        builder.AddMarkupContent(4, "<script src=\"_framework/blazor.web.js\"></script></body></html>");
+    }
+}
+
+/// <summary>The host's own page for the dashboard: its layout around <see cref="NovisDashboard"/>.</summary>
+[Route("/admin/jobs/{*Path}")]
+public sealed class EmbeddedDashboardPage : ComponentBase
+{
+    [Parameter]
+    public string? Path { get; set; }
+
+    protected override void BuildRenderTree(RenderTreeBuilder builder)
+    {
+        builder.AddMarkupContent(0, "<nav class=\"host-menu\">Admin › Jobs</nav>");
+        builder.OpenComponent<NovisDashboard>(1);
+        builder.AddComponentParameter(2, nameof(NovisDashboard.BasePath), "admin/jobs");
+        builder.AddComponentParameter(3, nameof(NovisDashboard.Path), Path);
+        builder.AddComponentRenderMode(RenderMode.InteractiveServer);
+        builder.CloseComponent();
+    }
 }

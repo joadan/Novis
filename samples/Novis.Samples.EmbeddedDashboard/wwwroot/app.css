@@ -1,0 +1,23 @@
+/* The host app's own look. Its element rules (headings, links, tables, buttons) are deliberately
+   opinionated, like a CSS framework's, to show the dashboard keeps its own look inside it. */
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: 17px; line-height: 1.7; color: #1f2933; background: #fbfaf7; }
+h1, h2, h3 { font-family: "Trebuchet MS", sans-serif; color: #7c2d12; line-height: 1.1; margin: 1.2em 0 0.6em; }
+p, ul, ol { margin: 0 0 1.5em; }
+a { color: #b45309; text-decoration: underline; }
+button { border-radius: 0; text-transform: uppercase; }
+table { border-collapse: collapse; }
+th, td { border: 1px solid #d6d3d1; }
+label { display: block; font-weight: bold; }
+svg { vertical-align: middle; }
+
+.shell { display: flex; min-height: 100vh; }
+.sidebar { width: 220px; flex: none; background: #1c1917; color: #e7e5e4; padding: 20px 0; font-family: "Trebuchet MS", sans-serif; }
+.app-name { font-weight: 700; font-size: 18px; padding: 0 20px 16px; }
+.sidebar nav a { display: block; padding: 8px 20px; color: #e7e5e4; text-decoration: none; }
+.sidebar nav a.active { background: #44403c; color: #fff; }
+.nav-group { padding: 16px 20px 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #a8a29e; }
+.content { flex: 1; min-width: 0; }
+.app-header { padding: 12px 32px; border-bottom: 1px solid #e7e5e4; font-size: 14px; text-align: right; background: #fff; }
+.page { padding: 8px 32px; }

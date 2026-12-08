@@ -1,0 +1,89 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject LiveStatus Live
+@inject DialogState Dialogs
+
+<header class="nv-topbar @(Mode == DashboardTopBar.Compact ? "nv-topbar-compact" : null)" inert="@Dialogs.IsOpen">
+    <div class="nv-topbar-inner">
+        @if (Mode == DashboardTopBar.Full)
+        {
+            <a class="nv-brand" href="@Links.Overview">
+                <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7" fill="#4338CA"></rect><path d="M8 17V9l10 8V9" stroke="#FFFFFF" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                Novis
+            </a>
+        }
+        <nav class="nv-nav" aria-label="@(Mode == DashboardTopBar.Full ? "Main" : "Jobs dashboard")">
+            <a href="@Links.Overview" class="@(Section == "overview" ? "active" : null)" aria-current="@(Section == "overview" ? "page" : null)">Overview</a>
+            <a href="@Links.Jobs" class="@(Section == "jobs" ? "active" : null)" aria-current="@(Section == "jobs" ? "page" : null)">Jobs</a>
+            <a href="@Links.Workers">Workers</a>
+        </nav>
+        <div class="nv-topbar-end">
+            <form class="nv-search" role="search" @onsubmit="Search">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#667085" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                <label class="nv-sr-only" for="nv-search">Search jobs</label>
+                <input id="nv-search" type="search" placeholder="Search jobs" @bind="_query" />
+            </form>
+            <span class="nv-live @(Live.IsLive ? null : "nv-offline")" role="status">
+                <span class="nv-live-dot" aria-hidden="true"></span>
+                @(Live.State switch { LiveState.Live => "Live", LiveState.Reconnecting => "Reconnecting", _ => "Connecting" })
+            </span>
+        </div>
+    </div>
+</header>
+
+@code {
+    private string? _query;
+
+    /// <summary>Full or compact; the view leaves the header out for <see cref="DashboardTopBar.None"/>.</summary>
+    [Parameter]
+    public DashboardTopBar Mode { get; set; }
+
+    /// <summary>The highlighted section: <c>overview</c> or <c>jobs</c>.</summary>
+    [Parameter]
+    public string Section { get; set; } = "overview";
+
+    [CascadingParameter]
+    private DashboardLinks? CascadedLinks { get; set; }
+
+    private DashboardLinks Links => CascadedLinks ?? DashboardLinks.Standalone;
+
+    protected override void OnInitialized()
+    {
+        Live.Changed += OnChanged;
+        Dialogs.Changed += OnChanged;
+        _query = QueryFromUri();
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _query = QueryFromUri();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private string? QueryFromUri()
+    {
+        // Not a page, so no [SupplyParameterFromQuery] here; and WebUtilities isn't available in the browser.
+        foreach (string pair in new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int equals = pair.IndexOf('=', StringComparison.Ordinal);
+            if (equals > 0 && pair[..equals] == "q")
+            {
+                return Uri.UnescapeDataString(pair[(equals + 1)..].Replace('+', ' '));
+            }
+        }
+
+        return null;
+    }
+
+    private void Search() => Navigation.NavigateTo(Links.Search(_query));
+
+    public void Dispose()
+    {
+        Live.Changed -= OnChanged;
+        Dialogs.Changed -= OnChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

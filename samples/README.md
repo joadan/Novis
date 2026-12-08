@@ -3,6 +3,7 @@
 | Sample | Shows |
 |---|---|
 | [Novis.Samples.Dashboard](Novis.Samples.Dashboard/README.md) | Every role in one process on the in-memory store, with the dashboard. The quickest look. |
+| [Novis.Samples.EmbeddedDashboard](Novis.Samples.EmbeddedDashboard/README.md) | The dashboard on a page of a Blazor Web App of its own, in that app's layout and menu. |
 | Novis.Samples.Worker and Novis.Samples.Admin | The production shape: a worker service and an admin app as two processes sharing one database. |
 | Novis.Samples.Admin.WebAssembly | The same admin app with the WebAssembly dashboard: a plain ASP.NET Core app, the dashboard runs in the browser. |
 | Novis.Samples.ApiClient | A console app that runs a job through the HTTP API with `Novis.Client` and follows it to the end. |

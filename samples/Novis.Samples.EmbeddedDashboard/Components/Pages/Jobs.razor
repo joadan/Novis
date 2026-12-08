@@ -1,0 +1,14 @@
+@page "/admin/jobs/{*Path}"
+@* With sign-in, also: @attribute [Authorize(Policy = "NovisAdmins")] *@
+
+@*
+    The dashboard picks its own page (overview, a job) from Path, and its links start with BasePath.
+    It needs an interactive server render mode; giving it to this component keeps the rest of the app
+    statically rendered.
+*@
+<NovisDashboard @rendermode="InteractiveServer" BasePath="admin/jobs" Path="@Path" />
+
+@code {
+    [Parameter]
+    public string? Path { get; set; }
+}

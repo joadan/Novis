@@ -34,6 +34,7 @@
     <Project Path="samples/Novis.Samples.Admin.WebAssembly/Novis.Samples.Admin.WebAssembly.csproj" />
     <Project Path="samples/Novis.Samples.ApiClient/Novis.Samples.ApiClient.csproj" />
     <Project Path="samples/Novis.Samples.Dashboard/Novis.Samples.Dashboard.csproj" />
+    <Project Path="samples/Novis.Samples.EmbeddedDashboard/Novis.Samples.EmbeddedDashboard.csproj" />
     <Project Path="samples/Novis.Samples.Jobs/Novis.Samples.Jobs.csproj" />
     <Project Path="samples/Novis.Samples.Worker/Novis.Samples.Worker.csproj" />
   </Folder>

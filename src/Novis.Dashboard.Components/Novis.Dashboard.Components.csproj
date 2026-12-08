@@ -30,8 +30,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Embedded, so each host serves it itself: no static-asset setup in the app. -->
-    <EmbeddedResource Include="Assets\novis-dashboard.css" LogicalName="Novis.Dashboard.novis-dashboard.css" />
+    <!-- Embedded, so the standalone hosts serve it themselves with no static-asset setup; also a static
+         web asset (wwwroot), so an app that embeds the dashboard in its own pages can link it at
+         _content/Novis.Dashboard.Components/novis-dashboard.css. -->
+    <EmbeddedResource Include="wwwroot\novis-dashboard.css" LogicalName="Novis.Dashboard.novis-dashboard.css" />
   </ItemGroup>
 
   <ItemGroup>

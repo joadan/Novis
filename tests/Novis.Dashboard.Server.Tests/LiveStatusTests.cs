@@ -11,7 +11,7 @@ public sealed class LiveStatusTests : DashboardTestContext
     [Fact]
     public void Pill_says_connecting_until_the_page_goes_live()
     {
-        IRenderedComponent<DashboardLayout> layout = Render<DashboardLayout>();
+        IRenderedComponent<DashboardHeader> layout = Render<DashboardHeader>();
         LiveStatus live = Services.GetRequiredService<LiveStatus>();
 
         Assert.Equal("Connecting", layout.Find(".nv-live").TextContent.Squash()); // prerendered, or the circuit never connected

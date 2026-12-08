@@ -1,12 +1,15 @@
 /*
-  Novis dashboard. Served by the dashboard itself; nothing is loaded from a CDN.
+  Novis dashboard. Served by the dashboard itself, or linked by a host app that embeds the dashboard
+  (_content/Novis.Dashboard.Components/novis-dashboard.css); nothing is loaded from a CDN.
   Fonts: Inter and JetBrains Mono are used when installed, else the system stacks.
-  Every class is prefixed nv- and the dashboard renders its own document, so nothing leaks into the host.
+  Every class is prefixed nv-, and every rule is scoped to the dashboard's root element (.nv-root), so
+  nothing leaks into a host page. A host can retheme it by overriding the tokens on .nv-root, for
+  example .nv-root { --nv-accent: #0054A6; --nv-font: inherit; }.
 */
 
 /* ---- Tokens ------------------------------------------------------------------------------ */
 
-.nv-body {
+.nv-root, .nv-body {
   --nv-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --nv-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
 
@@ -42,9 +45,10 @@
   --nv-shadow-press: 0 1px 2px rgba(16, 24, 40, 0.08);
 }
 
-/* Dark tokens are planned, not shipped: a host can opt in with data-theme="dark" on the body once
-   the dark palette has been reviewed. Only colour tokens change; components use tokens only. */
-.nv-body[data-theme="dark"] {
+/* Dark tokens are planned, not shipped: a host can opt in with data-theme="dark" on the root (or an
+   ancestor such as the body) once the dark palette has been reviewed. Only colour tokens change;
+   components use tokens only. */
+.nv-root[data-theme="dark"], [data-theme="dark"] .nv-root, .nv-body[data-theme="dark"] {
   --nv-ground: #0C111D;
   --nv-surface: #161B26;
   --nv-surface-muted: #1F242F;
@@ -66,11 +70,34 @@
 
 /* ---- Page -------------------------------------------------------------------------------- */
 
+/* The standalone dashboard's document (also what shows while the WebAssembly app starts). Embedded,
+   the host page keeps its own. */
 .nv-body { margin: 0; background: var(--nv-ground); color: var(--nv-ink); font-family: var(--nv-font); font-size: 14px; line-height: 1.45; }
-.nv-body *, .nv-body *::before, .nv-body *::after { box-sizing: border-box; }
-.nv-body a { color: var(--nv-accent); text-decoration: none; }
-.nv-body a:hover { color: var(--nv-accent-hover); text-decoration: underline; }
-.nv-body :focus-visible { outline: 2px solid var(--nv-accent); outline-offset: 2px; border-radius: 6px; }
+
+.nv-root { color: var(--nv-ink); font-family: var(--nv-font); font-size: 14px; line-height: 1.45; text-align: left; }
+.nv-root *, .nv-root *::before, .nv-root *::after { box-sizing: border-box; }
+
+/* Embedded in a host page, the host's element styles (Bootstrap, Tabler and the like) reach the
+   dashboard's markup. Put back the browser defaults the dashboard was designed on, for what its own
+   classes don't set. With :where() these weigh one class: enough to beat a host's element rules,
+   and the nv- rules after them still win. */
+.nv-root :where(h1, h2, h3, h4) { font-family: inherit; line-height: inherit; color: inherit; margin-top: 0; }
+.nv-root :where(p, ol, ul, dl, pre) { margin-top: 1em; margin-bottom: 1em; }
+.nv-root :where(dd) { margin-left: 40px; margin-bottom: 0; }
+.nv-root :where(dt) { font-weight: inherit; }
+.nv-root :where(ol, ul) { padding-left: 40px; }
+.nv-root :where(table) { caption-side: top; border-collapse: separate; }
+.nv-root :where(th, td) { border: 0; padding: 1px; }
+.nv-root :where(th) { font-weight: bold; text-align: inherit; }
+.nv-root :where(label) { display: inline; margin: 0; font-weight: inherit; }
+.nv-root :where(button, input, select, textarea) { font: inherit; line-height: normal; margin: 0; text-transform: none; letter-spacing: normal; }
+.nv-root :where(legend) { float: none; width: auto; padding: 0 2px; margin: 0; font-size: inherit; line-height: inherit; }
+.nv-root :where(pre, code) { font-family: var(--nv-mono); font-size: 1em; color: inherit; background: none; }
+.nv-root :where(svg) { vertical-align: baseline; overflow: hidden; }
+.nv-root :where(small) { font-size: smaller; }
+.nv-root a { color: var(--nv-accent); text-decoration: none; }
+.nv-root a:hover { color: var(--nv-accent-hover); text-decoration: underline; }
+.nv-root :focus-visible { outline: 2px solid var(--nv-accent); outline-offset: 2px; border-radius: 6px; }
 
 .nv-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .nv-mono { font-family: var(--nv-mono); }
@@ -82,11 +109,11 @@
 .nv-topbar { background: var(--nv-surface); border-bottom: 1px solid var(--nv-border); }
 .nv-topbar-inner { max-width: 1360px; margin: 0 auto; padding: 0 32px; min-height: 64px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
 .nv-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -0.01em; color: var(--nv-ink); }
-.nv-body a.nv-brand:hover { color: var(--nv-ink); text-decoration: none; }
+.nv-root a.nv-brand:hover { color: var(--nv-ink); text-decoration: none; }
 .nv-nav { display: flex; flex-wrap: wrap; gap: 4px; }
-.nv-body .nv-nav a { padding: 8px 12px; border-radius: 8px; color: var(--nv-ink-muted); font-weight: 500; }
-.nv-body .nv-nav a:hover { background: var(--nv-neutral-bg); color: var(--nv-ink); text-decoration: none; }
-.nv-body .nv-nav a.active { background: var(--nv-accent-soft); color: var(--nv-accent-ink); font-weight: 600; }
+.nv-root .nv-nav a { padding: 8px 12px; border-radius: 8px; color: var(--nv-ink-muted); font-weight: 500; }
+.nv-root .nv-nav a:hover { background: var(--nv-neutral-bg); color: var(--nv-ink); text-decoration: none; }
+.nv-root .nv-nav a.active { background: var(--nv-accent-soft); color: var(--nv-accent-ink); font-weight: 600; }
 .nv-topbar-end { flex: 1 1 200px; display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; }
 .nv-search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--nv-control-border); border-radius: 10px; padding: 0 12px; height: 40px; background: var(--nv-surface); min-width: 240px; }
 .nv-search:focus-within { border-color: var(--nv-accent); box-shadow: 0 0 0 3px var(--nv-accent-soft); }
@@ -95,6 +122,10 @@
 .nv-live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--nv-success-mark); box-shadow: 0 0 0 4px rgba(23, 178, 106, 0.18); }
 .nv-live.nv-offline { background: var(--nv-paused-bg); color: var(--nv-paused); }
 .nv-live.nv-offline .nv-live-dot { background: var(--nv-paused); box-shadow: none; }
+
+/* Compact: the bar of a dashboard embedded under a host's own header. */
+.nv-topbar-compact .nv-topbar-inner { min-height: 56px; gap: 16px; }
+.nv-embed-notice { max-width: 1296px; margin: 16px auto 0; }
 
 .nv-main { max-width: 1360px; margin: 0 auto; padding: 32px; display: flex; flex-direction: column; gap: 24px; }
 .nv-main-tight { padding-top: 24px; gap: 20px; }
@@ -180,14 +211,14 @@
 .nv-figure.nv-figure-alert .nv-figure-value { color: var(--nv-failure); }
 
 .nv-running-item { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border: 1px solid var(--nv-divider); border-radius: 12px; color: var(--nv-ink); }
-.nv-body a.nv-running-item { color: var(--nv-ink); }
-.nv-body a.nv-running-item:hover { text-decoration: none; border-color: var(--nv-control-border); background: var(--nv-surface-muted); }
+.nv-root a.nv-running-item { color: var(--nv-ink); }
+.nv-root a.nv-running-item:hover { text-decoration: none; border-color: var(--nv-control-border); background: var(--nv-surface-muted); }
 .nv-running-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline; }
 
 .nv-attention { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 12px; }
 .nv-attention-failure { background: var(--nv-failure-bg); color: var(--nv-failure-deep); }
 .nv-attention-paused { background: var(--nv-paused-bg); color: var(--nv-paused-deep); }
-.nv-body .nv-attention a { color: inherit; font-weight: 600; font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
+.nv-root .nv-attention a { color: inherit; font-weight: 600; font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
 
 .nv-tabs { display: flex; gap: 4px; background: var(--nv-neutral-bg); padding: 4px; border-radius: 10px; }
 .nv-tabs button { border: 0; font: inherit; font-weight: 500; font-size: 13px; padding: 6px 12px; border-radius: 7px; background: transparent; color: var(--nv-ink-muted); cursor: pointer; min-height: 32px; }
@@ -200,7 +231,7 @@
 .nv-table th:first-child, .nv-table td:first-child { padding-left: 20px; }
 .nv-table th:last-child, .nv-table td:last-child { padding-right: 20px; }
 .nv-table .nv-right { text-align: right; }
-.nv-body .nv-table a.nv-job-link { font-weight: 600; color: var(--nv-ink); }
+.nv-root .nv-table a.nv-job-link { font-weight: 600; color: var(--nv-ink); }
 .nv-cell-sub { color: var(--nv-ink-muted); font-size: 13px; margin-top: 2px; }
 .nv-cell-cron { color: var(--nv-ink-muted); font-size: 12px; font-family: var(--nv-mono); margin-top: 2px; }
 .nv-inline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

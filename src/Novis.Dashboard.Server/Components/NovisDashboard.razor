@@ -1,0 +1,103 @@
+@namespace Novis.Dashboard.Server
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.DependencyInjection
+@using Microsoft.Extensions.Hosting
+@using Microsoft.Extensions.Options
+@using Novis.Dashboard.Server.Hosting
+@inject IOptions<NovisDashboardOptions> Options
+@inject IHostEnvironment Environment
+@inject IServiceProvider Services
+@*
+    The dashboard inside a page of the host app, in the host's own layout. The host owns the route
+    (with a catch-all Path), the render mode (interactive server) and, usually, the authorization;
+    this component also applies NovisDashboardOptions' access rules, so a page that forgot
+    [Authorize] doesn't expose run, pause and cancel.
+*@
+@switch (_access)
+{
+    case Access.Allowed:
+        @if (!RendererInfo.IsInteractive && AssignedRenderMode is null)
+        {
+            <div class="nv nv-root">
+                <div class="nv-alert nv-alert-paused nv-embed-notice" role="alert">
+                    <span class="nv-alert-text"><strong>The dashboard isn't interactive here.</strong> Give the page or this component an interactive server render mode, for example <code>&lt;NovisDashboard @@rendermode="InteractiveServer" … /&gt;</code>, or buttons and live updates won't work.</span>
+                </div>
+            </div>
+        }
+        <DashboardView BasePath="@BasePath" Path="@Path" TopBar="TopBar" />
+        break;
+    case Access.Refused:
+        <div class="nv nv-root">
+            <main class="nv-main">
+                <h1 class="nv-h1">No access</h1>
+                <p class="nv-muted">You don't have access to the jobs dashboard.</p>
+            </main>
+        </div>
+        break;
+    case Access.CallbackOnly:
+        <div class="nv nv-root">
+            <main class="nv-main">
+                <h1 class="nv-h1">No access</h1>
+                <p class="nv-muted">
+                    The dashboard's access rule is an <code>Authorize</code> callback, which needs the HTTP request
+                    and can't run inside an embedded dashboard. Set <code>NovisDashboardOptions.AuthorizationPolicy</code>
+                    instead (it applies in both places), or, if this page authorizes users itself, set <code>AllowAnonymous</code>.
+                </p>
+            </main>
+        </div>
+        break;
+}
+
+@code {
+    private enum Access { Checking, Allowed, Refused, CallbackOnly }
+
+    private Access _access;
+    private ClaimsPrincipal? _checkedUser;
+
+    /// <summary>
+    /// The path of the host page the dashboard is on, relative to the app's base address, such as
+    /// <c>admin/jobs</c> for a page at <c>@@page "/admin/jobs/{*Path}"</c>. Links inside the dashboard start with it.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string BasePath { get; set; } = "";
+
+    /// <summary>The rest of the address: the page's catch-all route parameter.</summary>
+    [Parameter]
+    public string? Path { get; set; }
+
+    /// <summary>How much of the dashboard's own top bar to show. Defaults to <see cref="DashboardTopBar.Compact"/>, since the host has its own header.</summary>
+    [Parameter]
+    public DashboardTopBar TopBar { get; set; } = DashboardTopBar.Compact;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationState { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        ClaimsPrincipal user = await CurrentUserAsync();
+        if (_access != Access.Checking && ReferenceEquals(user, _checkedUser))
+        {
+            return;
+        }
+
+        _checkedUser = user;
+        NovisDashboardOptions options = Options.Value;
+        if (options.Authorize is not null && options.AuthorizationPolicy is null)
+        {
+            _access = Access.CallbackOnly;
+            return;
+        }
+
+        bool allowed = await DashboardAuthorization.IsUserAllowedAsync(user, options, Environment, Services.GetService<IAuthorizationService>());
+        _access = allowed ? Access.Allowed : Access.Refused;
+    }
+
+    private async Task<ClaimsPrincipal> CurrentUserAsync()
+    {
+        // The host's cascading authentication state, else its provider, else nobody signed in.
+        Task<AuthenticationState>? state = AuthenticationState ?? Services.GetService<AuthenticationStateProvider>()?.GetAuthenticationStateAsync();
+        return state is null ? new ClaimsPrincipal(new ClaimsIdentity()) : (await state).User;
+    }
+}
