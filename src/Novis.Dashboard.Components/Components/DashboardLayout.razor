@@ -24,7 +24,7 @@
                 </form>
                 <span class="nv-live @(Live.IsLive ? null : "nv-offline")" role="status">
                     <span class="nv-live-dot" aria-hidden="true"></span>
-                    @(Live.IsLive ? "Live" : "Reconnecting")
+                    @(Live.State switch { LiveState.Live => "Live", LiveState.Reconnecting => "Reconnecting", _ => "Connecting" })
                 </span>
             </div>
         </div>
