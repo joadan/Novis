@@ -9,7 +9,7 @@ internal sealed class DashboardLinks
     /// <summary>The standalone dashboard: it is the whole app, at the base address.</summary>
     public static readonly DashboardLinks Standalone = new(null);
 
-    /// <param name="basePath">Where the dashboard lives, relative to the app's base address: empty when it is the whole app, or a path such as <c>admin/jobs</c>.</param>
+    /// <param name="basePath">Where the dashboard lives, relative to the app's base address: empty when it is the whole app, or a path such as <c>admin/scheduler</c>.</param>
     public DashboardLinks(string? basePath) => BasePath = (basePath ?? "").Trim('/');
 
     /// <summary>The base path without leading or trailing slashes; empty for the standalone dashboard.</summary>

@@ -30,12 +30,12 @@ public sealed class DashboardViewTests : DashboardTestContext
     {
         Client.Jobs.Add(Job("send-digest-emails"));
 
-        IRenderedComponent<DashboardView> overview = View(basePath: "/admin/jobs/", path: "");
-        Assert.Equal("admin/jobs/jobs/send-digest-emails", overview.Find(".nv-job-link").GetAttribute("href"));
-        Assert.Equal(["admin/jobs", "admin/jobs#jobs", "admin/jobs#workers"], [.. overview.FindAll(".nv-nav a").Select(a => a.GetAttribute("href"))]);
+        IRenderedComponent<DashboardView> overview = View(basePath: "/admin/scheduler/", path: "");
+        Assert.Equal("admin/scheduler/jobs/send-digest-emails", overview.Find(".nv-job-link").GetAttribute("href"));
+        Assert.Equal(["admin/scheduler", "admin/scheduler#jobs", "admin/scheduler#workers"], [.. overview.FindAll(".nv-nav a").Select(a => a.GetAttribute("href"))]);
 
-        IRenderedComponent<DashboardView> job = View(basePath: "admin/jobs", path: "jobs/send-digest-emails");
-        Assert.Equal("admin/jobs#jobs", job.Find(".nv-breadcrumb a").GetAttribute("href"));
+        IRenderedComponent<DashboardView> job = View(basePath: "admin/scheduler", path: "jobs/send-digest-emails");
+        Assert.Equal("admin/scheduler#jobs", job.Find(".nv-breadcrumb a").GetAttribute("href"));
         Assert.Contains("active", job.FindAll(".nv-nav a")[1].ClassName); // Jobs
     }
 
@@ -52,12 +52,12 @@ public sealed class DashboardViewTests : DashboardTestContext
     [Fact]
     public void Search_goes_to_the_jobs_table_under_the_base_path()
     {
-        IRenderedComponent<DashboardView> view = View(basePath: "admin/jobs", path: "");
+        IRenderedComponent<DashboardView> view = View(basePath: "admin/scheduler", path: "");
 
         view.Find("#nv-search").Change("sync orders");
         view.Find("form.nv-search").Submit();
 
-        Assert.Equal("http://localhost/admin/jobs?q=sync%20orders#jobs", Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.Equal("http://localhost/admin/scheduler?q=sync%20orders#jobs", Services.GetRequiredService<NavigationManager>().Uri);
     }
 
     [Theory]
@@ -92,7 +92,7 @@ public sealed class DashboardViewTests : DashboardTestContext
     public void Job_names_survive_the_address(string path, string name)
     {
         Assert.Equal(new DashboardRoute(DashboardRouteKind.Job, name), DashboardRoute.Parse(path));
-        Assert.Equal("admin/jobs/jobs/a%20b%2Fc", new DashboardLinks("admin/jobs").Job("a b/c"));
+        Assert.Equal("admin/scheduler/jobs/a%20b%2Fc", new DashboardLinks("admin/scheduler").Job("a b/c"));
     }
 
     private IRenderedComponent<DashboardView> View(string? basePath = null, string? path = null, DashboardTopBar topBar = DashboardTopBar.Full) =>
@@ -189,12 +189,12 @@ public sealed class NovisDashboardTests : BunitContext
         IRenderedComponent<NovisDashboard> dashboard = Embed();
 
         Assert.Single(dashboard.FindAll(".nv-topbar-compact"));
-        Assert.Equal("admin/jobs", dashboard.Find(".nv-nav a").GetAttribute("href"));
+        Assert.Equal("admin/scheduler", dashboard.Find(".nv-nav a").GetAttribute("href"));
     }
 
     private IRenderedComponent<NovisDashboard> Embed()
     {
         Renderer.SetRendererInfo(new RendererInfo("Static", isInteractive: false)); // as in DashboardTestContext
-        return Render<NovisDashboard>(parameters => parameters.Add(p => p.BasePath, "admin/jobs").Add(p => p.Path, ""));
+        return Render<NovisDashboard>(parameters => parameters.Add(p => p.BasePath, "admin/scheduler").Add(p => p.Path, ""));
     }
 }

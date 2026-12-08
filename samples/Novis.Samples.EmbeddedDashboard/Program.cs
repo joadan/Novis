@@ -4,7 +4,7 @@ using Novis.Samples.EmbeddedDashboard.Components;
 using Novis.Samples.Jobs;
 
 // A Blazor Web App of its own (its layout, menu and styles) with the Novis dashboard on one of its
-// pages, Admin › Jobs, instead of as a separate app under /novis. All roles run in this process on
+// pages, Admin › Scheduler, instead of as a separate app under /novis. All roles run in this process on
 // the in-memory store, as in Novis.Samples.Dashboard.
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);

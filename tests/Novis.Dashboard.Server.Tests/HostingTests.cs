@@ -109,21 +109,21 @@ public sealed class HostingTests
         });
         using HttpClient http = Client(app);
 
-        string overview = await http.GetStringAsync("/admin/jobs", Ct);
+        string overview = await http.GetStringAsync("/admin/scheduler", Ct);
         Assert.Contains("<nav class=\"host-menu\">", overview, StringComparison.Ordinal); // the host's layout
         Assert.Contains("<h1 class=\"nv-h1\">Overview</h1>", overview, StringComparison.Ordinal);
         Assert.Contains("nv-topbar-compact", overview, StringComparison.Ordinal);
-        Assert.Contains("href=\"admin/jobs#jobs\"", overview, StringComparison.Ordinal);
+        Assert.Contains("href=\"admin/scheduler#jobs\"", overview, StringComparison.Ordinal);
         Assert.DoesNotContain("isn't interactive", overview, StringComparison.Ordinal); // prerendering an interactive page
         Assert.Contains("<!--Blazor:{", overview, StringComparison.Ordinal);               // with its circuit marker
         Assert.Contains("updates as they happen", overview, StringComparison.Ordinal);    // data loaded while prerendering
 
-        string job = await http.GetStringAsync("/admin/jobs/jobs/no-such-job", Ct);
+        string job = await http.GetStringAsync("/admin/scheduler/jobs/no-such-job", Ct);
         Assert.Contains("no job with this name", job, StringComparison.Ordinal);
 
         // An unknown dashboard path shows the dashboard's own not-found page in the host's layout: the
         // host's router may have no not-found page of its own, which would leave a blank 404.
-        string unknown = await http.GetStringAsync("/admin/jobs/no/such/page", Ct);
+        string unknown = await http.GetStringAsync("/admin/scheduler/no/such/page", Ct);
         Assert.Contains("host-menu", unknown, StringComparison.Ordinal);
         Assert.Contains("Page not found", unknown, StringComparison.Ordinal);
 
@@ -191,7 +191,7 @@ public sealed class EmbeddingHostApp : ComponentBase
 }
 
 /// <summary>The host's own page for the dashboard: its layout around <see cref="NovisDashboard"/>.</summary>
-[Route("/admin/jobs/{*Path}")]
+[Route("/admin/scheduler/{*Path}")]
 public sealed class EmbeddedDashboardPage : ComponentBase
 {
     [Parameter]
@@ -199,9 +199,9 @@ public sealed class EmbeddedDashboardPage : ComponentBase
 
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
-        builder.AddMarkupContent(0, "<nav class=\"host-menu\">Admin › Jobs</nav>");
+        builder.AddMarkupContent(0, "<nav class=\"host-menu\">Admin › Scheduler</nav>");
         builder.OpenComponent<NovisDashboard>(1);
-        builder.AddComponentParameter(2, nameof(NovisDashboard.BasePath), "admin/jobs");
+        builder.AddComponentParameter(2, nameof(NovisDashboard.BasePath), "admin/scheduler");
         builder.AddComponentParameter(3, nameof(NovisDashboard.Path), Path);
         builder.AddComponentRenderMode(RenderMode.InteractiveServer);
         builder.CloseComponent();

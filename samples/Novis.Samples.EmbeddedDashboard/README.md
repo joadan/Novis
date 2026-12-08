@@ -1,14 +1,14 @@
 # Embedded dashboard sample
 
 A Blazor Web App with its own layout, menu and styles that shows the Novis dashboard on one of its own
-pages, **Admin › Jobs**, instead of as a separate app under `/novis`. All roles run in this process on
+pages, **Admin › Scheduler**, instead of as a separate app under `/novis`. All roles run in this process on
 the in-memory store.
 
 ```powershell
 dotnet run --project samples/Novis.Samples.EmbeddedDashboard
 ```
 
-Then open <http://localhost:5182/admin/jobs>.
+Then open <http://localhost:5182/admin/scheduler>.
 
 What it takes:
 

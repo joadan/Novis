@@ -44,11 +44,11 @@ app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 Add a page with a catch-all route and put `NovisDashboard` on it:
 
 ```razor
-@page "/admin/jobs/{*Path}"
+@page "/admin/scheduler/{*Path}"
 @using Novis.Dashboard.Server
 @attribute [Authorize(Policy = "NovisAdmins")]
 
-<NovisDashboard @rendermode="InteractiveServer" BasePath="admin/jobs" Path="@Path" />
+<NovisDashboard @rendermode="InteractiveServer" BasePath="admin/scheduler" Path="@Path" />
 
 @code {
     [Parameter]
@@ -58,7 +58,8 @@ Add a page with a catch-all route and put `NovisDashboard` on it:
 
 `BasePath` is the page's path relative to your app's base address. The dashboard picks its own page
 (the overview or a job) from `Path`, and its links start with `BasePath`, so the overview is at
-`/admin/jobs` and a job at `/admin/jobs/jobs/{name}`. It needs an interactive server render mode,
+`/admin/scheduler` and a job at `/admin/scheduler/jobs/{name}` (the dashboard adds `jobs/` itself, so name
+the page for the area, such as `scheduler`, rather than `jobs`). It needs an interactive server render mode,
 on the component as above or on the page; without one, it shows a notice saying so.
 
 Link the dashboard's stylesheet in your `App.razor`:
@@ -77,7 +78,7 @@ would otherwise reach in. To match your app's look, override its tokens:
 
 | `NovisDashboard` parameter | Meaning |
 | --- | --- |
-| `BasePath` | The page's path, such as `admin/jobs`. |
+| `BasePath` | The page's path, such as `admin/scheduler`. |
 | `Path` | The page's catch-all route parameter. |
 | `TopBar` | `Compact` (the default): the dashboard's sections, search and live indicator. `Full`: also the Novis name, as in the standalone dashboard. `None`: no bar, for when your menu is enough. |
 
