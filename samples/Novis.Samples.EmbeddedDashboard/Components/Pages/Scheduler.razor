@@ -1,4 +1,4 @@
-@page "/admin/jobs/{*Path}"
+@page "/admin/scheduler/{*Path}"
 @* With sign-in, also: @attribute [Authorize(Policy = "NovisAdmins")] *@
 
 @*
@@ -6,7 +6,7 @@
     It needs an interactive server render mode; giving it to this component keeps the rest of the app
     statically rendered.
 *@
-<NovisDashboard @rendermode="InteractiveServer" BasePath="admin/jobs" Path="@Path" />
+<NovisDashboard @rendermode="InteractiveServer" BasePath="admin/scheduler" Path="@Path" />
 
 @code {
     [Parameter]
