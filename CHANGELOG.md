@@ -3,6 +3,15 @@
 Novis's packages share one version, from [version.json](version.json) and the git height
 (Nerdbank.GitVersioning). Preview versions may change APIs; breaking changes are called out here.
 
+## Unreleased
+
+- **Dashboard:** the search box shows one focus ring instead of two. The input drew its own outline
+  inside the box's ring ([#30](https://github.com/joadan/Novis/pull/30)).
+- **Docs and sample:** the embedded dashboard's example page is now at `admin/scheduler` rather than
+  `admin/jobs`, since the dashboard adds its own `jobs/` segment and job pages were at
+  `/admin/jobs/jobs/{name}`. Name your page for the area, such as `scheduler`
+  ([#29](https://github.com/joadan/Novis/pull/29)).
+
 ## 0.1.9-preview
 
 - **Dashboard (Blazor Server):** the live connection now works in a host that has endpoints of its own
