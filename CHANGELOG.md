@@ -3,7 +3,7 @@
 Novis's packages share one version, from [version.json](version.json) and the git height
 (Nerdbank.GitVersioning). Preview versions may change APIs; breaking changes are called out here.
 
-## Unreleased
+## 0.1.9-preview
 
 - **Dashboard (Blazor Server):** the live connection now works in a host that has endpoints of its own
   (Razor components, controllers, a catch-all route). The host's routing could already pick one of its
@@ -21,7 +21,7 @@ Novis's packages share one version, from [version.json](version.json) and the gi
   element, `.nv-root`. A host that set `data-theme` or overrode tokens on the body should do it on
   `.nv-root` (or keep `data-theme` on the body, which still works).
 
-## 0.1 preview
+## 0.1.3-preview
 
 The first preview on nuget.org.
 
